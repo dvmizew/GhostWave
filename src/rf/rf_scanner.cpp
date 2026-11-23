@@ -13,6 +13,8 @@
 
 static RFScannerContext s_rf_ctx;
 static TEA5767Driver    s_tea5767(Wire1);
+static TaskHandle_t     s_rf_task_handle = nullptr;
+static TeaDiagInfo      s_tea_diag_cache = {};
 
 static volatile SystemOpMode s_current_mode   = OP_MODE_SWEEP;
 static volatile float        s_req_tune_freq  = 0.0f;
@@ -81,12 +83,48 @@ SystemOpMode rf_scanner_get_mode() {
     return s_current_mode;
 }
 
+TaskHandle_t rf_scanner_get_task_handle() {
+    return s_rf_task_handle;
+}
+
+bool rf_scanner_is_fm_enabled() {
+    return s_fm_enabled;
+}
+
+uint8_t rf_scanner_get_wifi_lock() {
+    return s_wifi_lock_channel;
+}
+
+void rf_scanner_get_tea_diag(TeaDiagInfo &out) {
+    if (s_rf_ctx.snapshotMutex != nullptr &&
+        xSemaphoreTake(s_rf_ctx.snapshotMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        out = s_tea_diag_cache;
+        xSemaphoreGive(s_rf_ctx.snapshotMutex);
+    } else {
+        memset(&out, 0, sizeof(out));
+    }
+}
+
+static void publishSnapshot(RFScannerContext *ctx, const SpectrumSnapshot &localSnapshot) {
+    if (ctx != nullptr && ctx->snapshotMutex != nullptr &&
+        xSemaphoreTake(ctx->snapshotMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        memcpy(ctx->sharedSnapshot, &localSnapshot, sizeof(SpectrumSnapshot));
+        s_tea5767.getDiagnostics(s_tea_diag_cache);
+        xSemaphoreGive(ctx->snapshotMutex);
+
+        if (ctx->notifyTaskHandle != nullptr) {
+            xTaskNotifyGive(ctx->notifyTaskHandle);
+        }
+    }
+}
+
 BaseType_t rf_scanner_start(SemaphoreHandle_t snapshotMutex, SpectrumSnapshot *sharedSnapshot, TaskHandle_t notifyTaskHandle) {
     s_rf_ctx.snapshotMutex = snapshotMutex;
     s_rf_ctx.sharedSnapshot = sharedSnapshot;
     s_rf_ctx.notifyTaskHandle = notifyTaskHandle;
 
     s_tea5767.init();
+    s_tea5767.getDiagnostics(s_tea_diag_cache);
     WifiSniffer::init();
     BleScanner::init();
 
@@ -96,7 +134,7 @@ BaseType_t rf_scanner_start(SemaphoreHandle_t snapshotMutex, SpectrumSnapshot *s
         RF_TASK_STACK_SIZE,
         &s_rf_ctx,
         RF_TASK_PRIORITY,
-        nullptr,
+        &s_rf_task_handle,
         RF_TASK_CORE
     );
 }
@@ -150,15 +188,7 @@ void Task_RF_Scanner(void *param) {
             localSnapshot.tunerMono = s_tea5767.isMono();
             localSnapshot.sweepDurationMs = static_cast<uint16_t>(millis() - tunerStartMs);
 
-            if (ctx != nullptr && ctx->snapshotMutex != nullptr &&
-                xSemaphoreTake(ctx->snapshotMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-                memcpy(ctx->sharedSnapshot, &localSnapshot, sizeof(SpectrumSnapshot));
-                xSemaphoreGive(ctx->snapshotMutex);
-
-                if (ctx->notifyTaskHandle != nullptr) {
-                    xTaskNotifyGive(ctx->notifyTaskHandle);
-                }
-            }
+            publishSnapshot(ctx, localSnapshot);
 
             // 500ms I2C polling interval avoids audible clicking on TEA5767 while staying responsive to commands
             for (int t = 0; t < 10 && s_current_mode == OP_MODE_TUNER &&
@@ -221,15 +251,7 @@ void Task_RF_Scanner(void *param) {
             localSnapshot.bugThreatLevel = maxThreat;
             localSnapshot.sweepDurationMs = static_cast<uint16_t>(millis() - bugStartMs);
 
-            if (ctx != nullptr && ctx->snapshotMutex != nullptr &&
-                xSemaphoreTake(ctx->snapshotMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-                memcpy(ctx->sharedSnapshot, &localSnapshot, sizeof(SpectrumSnapshot));
-                xSemaphoreGive(ctx->snapshotMutex);
-
-                if (ctx->notifyTaskHandle != nullptr) {
-                    xTaskNotifyGive(ctx->notifyTaskHandle);
-                }
-            }
+            publishSnapshot(ctx, localSnapshot);
 
             vTaskDelay(pdMS_TO_TICKS(50));
             continue;
@@ -273,15 +295,7 @@ void Task_RF_Scanner(void *param) {
         localSnapshot.sweepDurationMs = static_cast<uint16_t>(millis() - sweepStartMs);
 
         // 4. ATOMIC SNAPSHOT TRANSFER & CORE 0 NOTIFICATION
-        if (ctx != nullptr && ctx->snapshotMutex != nullptr &&
-            xSemaphoreTake(ctx->snapshotMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-            memcpy(ctx->sharedSnapshot, &localSnapshot, sizeof(SpectrumSnapshot));
-            xSemaphoreGive(ctx->snapshotMutex);
-
-            if (ctx->notifyTaskHandle != nullptr) {
-                xTaskNotifyGive(ctx->notifyTaskHandle);
-            }
-        }
+        publishSnapshot(ctx, localSnapshot);
 
         vTaskDelay(pdMS_TO_TICKS(s_fm_enabled ? 5 : 25));
     }

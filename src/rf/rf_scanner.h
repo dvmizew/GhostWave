@@ -5,6 +5,7 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include "types.h"
+#include "drivers/tea5767.h"
 
 struct RFScannerContext {
     SemaphoreHandle_t snapshotMutex;
@@ -25,5 +26,9 @@ void         rf_scanner_seek(bool seekUp);
 void         rf_scanner_set_bug_sensitivity(uint8_t minLevel);
 void         rf_scanner_set_wifi_lock(uint8_t channel);
 SystemOpMode rf_scanner_get_mode();
+TaskHandle_t rf_scanner_get_task_handle();
+bool         rf_scanner_is_fm_enabled();
+uint8_t      rf_scanner_get_wifi_lock();
+void         rf_scanner_get_tea_diag(TeaDiagInfo &out);
 
 #endif // GHOSTWAVE_RF_RF_SCANNER_H

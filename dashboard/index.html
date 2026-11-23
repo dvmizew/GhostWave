@@ -39,12 +39,43 @@
       background-color: #040507;
     }
     .tab-btn {
-      transition: all 0.15s ease-in-out;
+      position: relative;
+      flex: none;
+      transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
     }
-    .tab-btn.active {
+    .tab-btn.active,
+    .tab-btn[aria-selected="true"] {
       background-color: #1a1e2b;
       color: #ffffff;
       border-color: #3b82f6;
+    }
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 6px 0;
+      border-block-end: 2px solid #38bdf8;
+    }
+    progress.sys-meter {
+      appearance: none;
+      border: 0 solid;
+      overflow: clip;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: #1b202e;
+      display: block;
+    }
+    progress.sys-meter::-webkit-progress-bar {
+      background: transparent;
+    }
+    progress.sys-meter::-webkit-progress-value {
+      background: var(--meter-fill, #22d3ee);
+      border-radius: 9999px;
+      transition: inline-size 0.2s ease;
+    }
+    progress.sys-meter::-moz-progress-bar {
+      background: var(--meter-fill, #22d3ee);
+      border-radius: 9999px;
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -76,18 +107,22 @@
     </div>
 
     <!-- Navigation Tabs -->
-    <nav class="flex items-center bg-[#0a0c12] p-1 rounded-md border border-[#1b1f2b] space-x-1">
-      <button id="tabBtnRadio" class="tab-btn active px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-300">
+    <nav role="tablist" aria-label="GhostWave Views" class="flex flex-nowrap items-center overflow-x-auto bg-[#0a0c12] p-1 rounded-md border border-[#1b1f2b] space-x-1">
+      <button type="button" role="tab" aria-selected="true" id="tabBtnRadio" class="tab-btn active px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-300">
         <span>Radio (FM)</span>
         <span id="badgeRadioCount" class="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-1.5 rounded-full">0</span>
       </button>
-      <button id="tabBtnWifi" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
+      <button type="button" role="tab" aria-selected="false" id="tabBtnWifi" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
         <span>Wi-Fi (2.4 GHz)</span>
         <span id="badgeWifiCount" class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 rounded-full">0</span>
       </button>
-      <button id="tabBtnBle" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
+      <button type="button" role="tab" aria-selected="false" id="tabBtnBle" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
         <span>Bluetooth LE</span>
         <span id="badgeBleCount" class="text-[10px] bg-purple-950 text-purple-300 border border-purple-800 px-1.5 rounded-full">0</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" id="tabBtnSystem" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
+        <span>System</span>
+        <span id="badgeSysHealth" class="text-[10px] bg-slate-800 text-slate-400 border border-slate-700 px-1.5 rounded-full">--</span>
       </button>
     </nav>
 
@@ -111,7 +146,7 @@
   </header>
 
   <!-- Tab 1: Radio (FM) -->
-  <main id="tabContentRadio" class="flex-1 flex flex-col gap-3">
+  <main id="tabContentRadio" role="tabpanel" aria-labelledby="tabBtnRadio" class="flex-1 flex flex-col gap-3">
     <!-- Spectrum Trace & Waterfall -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
       <!-- Spectrum Chart (7 cols) -->
@@ -365,7 +400,7 @@
   </main>
 
   <!-- Tab 2: Wi-Fi (2.4 GHz) -->
-  <main id="tabContentWifi" class="flex-1 flex flex-col gap-3 hidden">
+  <main id="tabContentWifi" role="tabpanel" aria-labelledby="tabBtnWifi" class="flex-1 flex flex-col gap-3 hidden">
     <!-- Channel Histogram -->
     <section class="panel rounded-lg p-3 flex flex-col">
       <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
@@ -469,7 +504,7 @@
   </main>
 
   <!-- Tab 3: Bluetooth LE -->
-  <main id="tabContentBle" class="flex-1 flex flex-col gap-3 hidden">
+  <main id="tabContentBle" role="tabpanel" aria-labelledby="tabBtnBle" class="flex-1 flex flex-col gap-3 hidden">
     <!-- BLE Scanner Overview -->
     <section class="panel rounded-lg p-3 flex flex-col">
       <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
@@ -533,6 +568,115 @@
     </section>
   </main>
 
+  <!-- Tab 4: System & Hardware Diagnostics -->
+  <main id="tabContentSystem" role="tabpanel" aria-labelledby="tabBtnSystem" class="flex-1 flex flex-col gap-3 hidden">
+    <!-- Overview KPIs -->
+    <section class="panel rounded-lg p-3 flex flex-col">
+      <div class="flex flex-wrap items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono gap-2">
+        <div class="flex items-center space-x-2">
+          <span class="text-white font-semibold">ESP32 &amp; TEA5767 SYSTEM DIAGNOSTICS</span>
+          <span id="sysUptimeBadge" class="text-[10px] px-2 py-0.5 rounded bg-[#12151e] text-slate-400 border border-[#1f2433]">UPTIME: --</span>
+          <span id="sysResetBadge" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">RESET: --</span>
+        </div>
+        <div class="flex items-center space-x-2">
+          <span id="sysUpdatedAt" class="text-[10px] text-slate-500">Waiting for SYS_INFO...</span>
+          <button type="button" id="refreshSysBtn" class="text-xs text-cyan-300 hover:text-white px-2.5 py-0.5 rounded bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800 transition">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mono">
+        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="ESP32 silicon model, hardware revision, core count, and active CPU frequency.">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider">Silicon &amp; CPU</div>
+          <div id="sysKpiChip" class="text-base font-bold text-white mt-0.5 truncate">--</div>
+          <div id="sysKpiCpu" class="text-[10px] text-cyan-400 mt-0.5">--</div>
+        </div>
+        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Free internal heap memory vs total heap, plus fragmentation (largest contiguous allocatable block).">
+          <div class="flex items-center justify-between text-[10px] text-slate-500 uppercase tracking-wider">
+            <span>Internal Heap</span>
+            <span id="sysKpiHeapPct" class="text-emerald-400 font-semibold">--</span>
+          </div>
+          <div id="sysKpiHeap" class="text-base font-bold text-emerald-400 mt-0.5">--</div>
+          <progress id="sysKpiHeapBar" class="sys-meter mt-1.5" value="0" max="100" aria-label="Internal heap usage"></progress>
+        </div>
+        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Firmware sketch size inside the active OTA/App flash partition.">
+          <div class="flex items-center justify-between text-[10px] text-slate-500 uppercase tracking-wider">
+            <span>App Partition</span>
+            <span id="sysKpiFlashPct" class="text-cyan-400 font-semibold">--</span>
+          </div>
+          <div id="sysKpiFlash" class="text-base font-bold text-cyan-400 mt-0.5">--</div>
+          <progress id="sysKpiFlashBar" class="sys-meter mt-1.5" value="0" max="100" aria-label="Flash partition usage"></progress>
+        </div>
+        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="TEA5767HN FM receiver I2C bus status, address, pins, and cumulative error count.">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider">TEA5767 I2C Bus</div>
+          <div id="sysKpiTea" class="text-base font-bold text-slate-400 mt-0.5">--</div>
+          <div id="sysKpiTeaSub" class="text-[10px] text-slate-400 mt-0.5">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Detailed Hardware & Runtime Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <!-- 1. Silicon, Clocks, Firmware & MACs -->
+      <section class="panel rounded-lg p-3 flex flex-col">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
+          <span class="text-white font-semibold">ESP32 SILICON, SDK &amp; INTERFACES</span>
+          <span id="sysFeaturesBadges" class="flex flex-wrap gap-1"></span>
+        </div>
+        <div id="sysChipGrid" class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs mono">
+          <div class="col-span-2 text-slate-500 py-4 text-center">Connect serial to read ESP32 hardware details.</div>
+        </div>
+      </section>
+
+      <!-- 2. Memory, Flash Partition & NVS -->
+      <section class="panel rounded-lg p-3 flex flex-col">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
+          <span class="text-white font-semibold">MEMORY, FLASH &amp; NVS STORAGE</span>
+          <span id="sysFlashModeBadge" class="text-[10px] text-slate-400">--</span>
+        </div>
+        <div id="sysMemGrid" class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs mono">
+          <div class="col-span-2 text-slate-500 py-4 text-center">Waiting for telemetry...</div>
+        </div>
+      </section>
+
+      <!-- 3. FreeRTOS Tasks & RF Runtime -->
+      <section class="panel rounded-lg p-3 flex flex-col">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
+          <span class="text-white font-semibold">FREERTOS TASKS &amp; RF RUNTIME</span>
+          <span id="sysTaskCountBadge" class="text-[10px] text-slate-400">-- tasks</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs mono border-collapse">
+            <thead>
+              <tr class="text-slate-400 border-b border-[#1b1f2b] bg-[#0c0e14]">
+                <th class="py-1.5 px-2 font-semibold">TASK</th>
+                <th class="py-1.5 px-2 font-semibold">CORE / PRIO</th>
+                <th class="py-1.5 px-2 font-semibold">STACK FREE (HWM)</th>
+                <th class="py-1.5 px-2 font-semibold w-28">PEAK USAGE</th>
+              </tr>
+            </thead>
+            <tbody id="sysTasksBody" class="divide-y divide-[#161a24]">
+              <tr><td colspan="4" class="py-4 text-center text-slate-500">--</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="sysRfStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-[#1b1f2b] text-xs mono"></div>
+      </section>
+
+      <!-- 4. TEA5767 Hardware & 5-Byte Register Inspector -->
+      <section class="panel rounded-lg p-3 flex flex-col">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
+          <span class="text-white font-semibold">TEA5767HN HARDWARE &amp; REGISTERS</span>
+          <span id="sysTeaErrBadge" class="text-[10px] text-slate-400">--</span>
+        </div>
+        <div id="sysTeaDetails" class="flex flex-col gap-2.5 text-xs mono">
+          <div class="text-slate-500 py-4 text-center">Waiting for TEA5767 register shadow...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
   <!-- Telemetry Stream Drawer -->
   <section class="mt-3 panel rounded-lg p-2.5">
     <div class="flex items-center justify-between text-xs mono">
@@ -588,7 +732,8 @@
     const tabs = {
       radio: { btn: document.getElementById('tabBtnRadio'), content: document.getElementById('tabContentRadio') },
       wifi: { btn: document.getElementById('tabBtnWifi'), content: document.getElementById('tabContentWifi') },
-      ble: { btn: document.getElementById('tabBtnBle'), content: document.getElementById('tabContentBle') }
+      ble: { btn: document.getElementById('tabBtnBle'), content: document.getElementById('tabContentBle') },
+      system: { btn: document.getElementById('tabBtnSystem'), content: document.getElementById('tabContentSystem') }
     };
 
     let activeTab = 'radio';
@@ -596,20 +741,17 @@
     function setActiveTab(tabKey) {
       activeTab = tabKey;
       for (const [key, t] of Object.entries(tabs)) {
-        if (key === tabKey) {
-          t.btn.classList.add('active');
-          t.btn.classList.remove('text-slate-400');
-          t.btn.classList.add('text-white');
-          t.content.classList.remove('hidden');
-        } else {
-          t.btn.classList.remove('active');
-          t.btn.classList.add('text-slate-400');
-          t.btn.classList.remove('text-white');
-          t.content.classList.add('hidden');
-        }
+        const isSelected = key === tabKey;
+        t.btn.classList.toggle('active', isSelected);
+        t.btn.classList.toggle('text-slate-400', !isSelected);
+        t.btn.classList.toggle('text-white', isSelected);
+        t.btn.setAttribute('aria-selected', String(isSelected));
+        t.content.classList.toggle('hidden', !isSelected);
       }
+      tabs[tabKey].btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       if (port) {
         sendSerialCommand(tabKey === 'radio' ? 'FM_SCAN 1' : 'FM_SCAN 0');
+        if (tabKey === 'system') sendSerialCommand('SYS_INFO');
       }
       if (tabKey === 'radio') {
         spectrumChart.resize();
@@ -622,6 +764,10 @@
     tabs.radio.btn.addEventListener('click', () => setActiveTab('radio'));
     tabs.wifi.btn.addEventListener('click', () => setActiveTab('wifi'));
     tabs.ble.btn.addEventListener('click', () => setActiveTab('ble'));
+    tabs.system.btn.addEventListener('click', () => setActiveTab('system'));
+    document.getElementById('refreshSysBtn').addEventListener('click', () => {
+      if (port) sendSerialCommand('SYS_INFO');
+    });
 
     // 1. FM Spectrum Line Chart
     const specCtx = document.getElementById('spectrumChart').getContext('2d');
@@ -853,6 +999,11 @@
       wifiLockChannel = 0;
       const lockBadge = document.getElementById('wifiLockBadge');
       if (lockBadge) lockBadge.classList.add('hidden');
+      const sysBadge = document.getElementById('badgeSysHealth');
+      if (sysBadge) {
+        sysBadge.innerText = '--';
+        sysBadge.className = 'text-[10px] bg-slate-800 text-slate-400 border border-slate-700 px-1.5 rounded-full';
+      }
     }
 
     function setConnectedUI() {
@@ -891,6 +1042,7 @@
         keepRunning = true;
         setConnectedUI();
         if (activeTab !== 'radio') sendSerialCommand('FM_SCAN 0');
+        sendSerialCommand('SYS_INFO');
         readLoopPromise = readLoop();
       } catch (err) {
         console.error("Open port error:", err);
@@ -1252,6 +1404,11 @@
     function parseRecord(line) {
       try {
         const d = JSON.parse(line);
+
+        if (d.mode === 'sys') {
+          updateSystemUI(d);
+          return;
+        }
 
         if (d.mode === 'tuner') {
           updateTunerUI(d);
@@ -2767,6 +2924,257 @@
       return { wifiPruned, blePruned };
     }
 
+    function formatUptime(ms) {
+      const s = Math.floor((ms || 0) / 1000);
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      const hh = String(h).padStart(2, '0');
+      const mm = String(m).padStart(2, '0');
+      const ss = String(sec).padStart(2, '0');
+      return d > 0 ? `${d}d ${hh}:${mm}:${ss}` : `${hh}:${mm}:${ss}`;
+    }
+
+    function parseHexBytes5(hex) {
+      if (!hex || hex.length !== 10) return null;
+      const out = new Uint8Array(5);
+      for (let i = 0; i < 5; i++) {
+        const v = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+        if (Number.isNaN(v)) return null;
+        out[i] = v;
+      }
+      return out;
+    }
+
+    function sysKv(label, valueHtml, span2 = false) {
+      return `<div class="${span2 ? 'col-span-2 ' : ''}flex items-baseline justify-between gap-2 py-1 border-b border-[#161a24]"><span class="text-slate-500 shrink-0">${label}</span><span class="text-slate-200 text-right truncate">${valueHtml}</span></div>`;
+    }
+
+    function sysFlagPill(label, on, activeCls = 'bg-cyan-950 text-cyan-300 border-cyan-800') {
+      const cls = on ? activeCls : 'bg-[#0c0e14] text-slate-600 border-[#1b1f2b]';
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] border ${cls}">${label}</span>`;
+    }
+
+    function updateSystemUI(d) {
+      const c = d.chip || {};
+      const m = d.mem || {};
+      const f = d.flash || {};
+      const r = d.rtos || {};
+      const rf = d.rf || {};
+      const t = d.tea || {};
+
+      // Header badges
+      document.getElementById('sysUptimeBadge').innerText = `UPTIME: ${formatUptime(d.uptime_ms)}`;
+      const resetEl = document.getElementById('sysResetBadge');
+      const isFaultReset = ['PANIC', 'INT_WDT', 'TASK_WDT', 'WDT', 'BROWNOUT', 'CPU_LOCKUP'].includes(c.reset);
+      resetEl.innerText = `RESET: ${c.reset || '--'}`;
+      resetEl.className = `text-[10px] px-2 py-0.5 rounded border ${isFaultReset ? 'bg-rose-950 text-rose-300 border-rose-800' : 'bg-slate-800 text-slate-300 border-slate-700'}`;
+      document.getElementById('sysUpdatedAt').innerText = `Updated ${new Date().toLocaleTimeString()}`;
+
+      // Top KPIs
+      document.getElementById('sysKpiChip').innerText = c.model || 'ESP32';
+      document.getElementById('sysKpiCpu').innerText = `Rev ${c.rev_maj ?? 0}.${c.rev_min ?? 0} · ${c.cores || 0} Cores @ ${c.cpu_mhz || 0} MHz`;
+
+      const heapUsed = Math.max(0, (m.heap_tot || 0) - (m.heap_free || 0));
+      const heapUsedPct = m.heap_tot > 0 ? Math.round((heapUsed / m.heap_tot) * 100) : 0;
+      const heapColor = heapUsedPct >= 85 ? '#fb7185' : (heapUsedPct >= 70 ? '#fbbf24' : '#34d399');
+      document.getElementById('sysKpiHeap').innerText = `${formatBytes(m.heap_free || 0)} free`;
+      document.getElementById('sysKpiHeapPct').innerText = `${heapUsedPct}% used`;
+      const heapBar = document.getElementById('sysKpiHeapBar');
+      heapBar.value = heapUsedPct;
+      heapBar.style.setProperty('--meter-fill', heapColor);
+
+      const sysBadge = document.getElementById('badgeSysHealth');
+      if (sysBadge) {
+        sysBadge.innerText = formatBytes(m.heap_free || 0);
+        sysBadge.className = heapUsedPct >= 85
+          ? 'text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-1.5 rounded-full'
+          : (heapUsedPct >= 70
+              ? 'text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 rounded-full'
+              : 'text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 rounded-full');
+      }
+
+      const flashUsedPct = f.part_size > 0 ? Math.round(((f.sketch || 0) / f.part_size) * 100) : 0;
+      document.getElementById('sysKpiFlash').innerText = `${formatBytes(f.sketch || 0)} / ${formatBytes(f.part_size || 0)}`;
+      document.getElementById('sysKpiFlashPct').innerText = `${flashUsedPct}%`;
+      const flashBar = document.getElementById('sysKpiFlashBar');
+      flashBar.value = flashUsedPct;
+      flashBar.style.setProperty('--meter-fill', flashUsedPct >= 90 ? '#fb7185' : '#22d3ee');
+
+      const teaKpiEl = document.getElementById('sysKpiTea');
+      const teaAddrHex = t.addr ? `0x${t.addr.toString(16).toUpperCase().padStart(2, '0')}` : '--';
+      teaKpiEl.innerText = t.online ? 'ONLINE' : (t.init ? `OFFLINE (Err ${t.err})` : 'NOT INIT');
+      teaKpiEl.className = `text-base font-bold mt-0.5 ${t.online ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('sysKpiTeaSub').innerText = `${teaAddrHex} · SDA ${t.sda ?? '--'} / SCL ${t.scl ?? '--'} @ ${Math.round((t.clk || 0) / 1000)} kHz`;
+
+      // Card 1: Silicon, SDK & Interfaces
+      const feat = c.features || 0;
+      const featPills = [
+        [(feat & 0x02) !== 0, 'Wi-Fi b/g/n'],
+        [(feat & 0x10) !== 0, 'BLE'],
+        [(feat & 0x20) !== 0, 'BT Classic'],
+        [(feat & 0x01) !== 0, 'Emb. Flash'],
+        [(feat & 0x80) !== 0, 'Emb. PSRAM']
+      ].filter(([on]) => on).map(([, name]) => `<span class="px-1.5 py-0.5 rounded text-[9px] bg-cyan-950/70 text-cyan-300 border border-cyan-800/70">${name}</span>`).join('');
+      document.getElementById('sysFeaturesBadges').innerHTML = featPills || '<span class="text-[10px] text-slate-500">--</span>';
+
+      document.getElementById('sysChipGrid').innerHTML = [
+        sysKv('Chip Model', `<span class="text-white font-semibold">${escapeHtml(c.model || '--')}</span>`),
+        sysKv('Revision / Pkg', `v${c.rev_maj ?? 0}.${c.rev_min ?? 0} <span class="text-slate-500">(pkg ${c.pkg ?? 0})</span>`),
+        sysKv('CPU / XTAL', `${c.cpu_mhz || 0} MHz / ${c.xtal_mhz || 0} MHz`),
+        sysKv('APB Bus Clock', `${((c.apb_hz || 0) / 1e6).toFixed(1)} MHz`),
+        sysKv('ESP-IDF', `<span class="text-cyan-300">${escapeHtml(c.idf || '--')}</span>`),
+        sysKv('Arduino Core', `<span class="text-emerald-300">${escapeHtml(c.core || '--')}</span>`),
+        sysKv('Firmware Build', escapeHtml(c.build || '--')),
+        sysKv('ELF SHA-256', `<span class="select-all text-slate-300">${escapeHtml(c.sha || '--')}</span>`),
+        sysKv('Wi-Fi STA MAC', `<span class="select-all text-emerald-300">${escapeHtml(c.mac_sta || '--')}</span>`),
+        sysKv('Wi-Fi AP MAC', `<span class="select-all text-slate-300">${escapeHtml(c.mac_ap || '--')}</span>`),
+        sysKv('Bluetooth MAC', `<span class="select-all text-purple-300">${escapeHtml(c.mac_bt || '--')}</span>`),
+        sysKv('Ethernet MAC', `<span class="select-all text-slate-400">${escapeHtml(c.mac_eth || '--')}</span>`)
+      ].join('');
+
+      // Card 2: Memory, Flash & NVS
+      const fragPct = m.heap_free > 0 ? Math.max(0, Math.round((1 - (m.heap_max / m.heap_free)) * 100)) : 0;
+      const dramFragPct = m.dram_free > 0 ? Math.max(0, Math.round((1 - (m.dram_max / m.dram_free)) * 100)) : 0;
+      document.getElementById('sysFlashModeBadge').innerText = `${formatBytes(f.size || 0)} · ${f.mode || '--'} @ ${f.freq_mhz || Math.round((f.speed || 0) / 1e6)} MHz`;
+
+      const nvsHtml = f.nvs_ok
+        ? `${f.nvs_used} / ${f.nvs_tot} entries <span class="text-slate-500">(${f.nvs_ns} ns)</span>`
+        : '<span class="text-slate-500">Not initialized</span>';
+      const psramHtml = m.psram_tot > 0
+        ? `${formatBytes(m.psram_free || 0)} / ${formatBytes(m.psram_tot)}`
+        : '<span class="text-slate-500">Not present</span>';
+
+      document.getElementById('sysMemGrid').innerHTML = [
+        sysKv('Heap Free / Total', `<span class="text-emerald-400">${formatBytes(m.heap_free || 0)}</span> / ${formatBytes(m.heap_tot || 0)}`),
+        sysKv('Heap Min Watermark', `<span class="text-amber-300">${formatBytes(m.heap_min || 0)}</span>`),
+        sysKv('Heap Max Block', `${formatBytes(m.heap_max || 0)} <span class="text-slate-500">(${fragPct}% frag)</span>`),
+        sysKv('8-bit DRAM Free', `${formatBytes(m.dram_free || 0)} <span class="text-slate-500">(max ${formatBytes(m.dram_max || 0)}, ${dramFragPct}%)</span>`),
+        sysKv('PSRAM', psramHtml),
+        sysKv('Flash Chip', `${formatBytes(f.size || 0)} <span class="text-slate-500">(${escapeHtml(f.mode || '--')})</span>`),
+        sysKv('Running Partition', `<span class="text-cyan-300">${escapeHtml(f.part_label || '--')}</span> @ 0x${(f.part_addr || 0).toString(16).toUpperCase()}`),
+        sysKv('Partition Free', `${formatBytes(f.part_free || 0)}${f.part_enc ? ' · ENC' : ''}`),
+        sysKv('NVS Storage', nvsHtml, true)
+      ].join('');
+
+      // Card 3: FreeRTOS Tasks & RF Runtime
+      document.getElementById('sysTaskCountBadge').innerText = `${r.tasks || 0} active RTOS tasks`;
+      const stacks = Array.isArray(r.stacks) ? r.stacks : [];
+      document.getElementById('sysTasksBody').innerHTML = stacks.map(st => {
+        const peakUsed = Math.max(0, (st.tot || 0) - (st.hwm || 0));
+        const pct = st.tot > 0 ? Math.min(100, Math.round((peakUsed / st.tot) * 100)) : 0;
+        const barCol = pct >= 85 ? '#fb7185' : (pct >= 70 ? '#fbbf24' : '#34d399');
+        return `
+          <tr>
+            <td class="py-1.5 px-2 font-semibold text-white">${escapeHtml(st.name)}</td>
+            <td class="py-1.5 px-2 text-slate-400">Core ${st.core} · P${st.prio}</td>
+            <td class="py-1.5 px-2 text-slate-300">${formatBytes(st.hwm || 0)} <span class="text-slate-500">/ ${formatBytes(st.tot || 0)}</span></td>
+            <td class="py-1.5 px-2">
+              <div class="flex items-center gap-1.5">
+                <progress class="sys-meter" value="${pct}" max="100" style="--meter-fill:${barCol}" aria-label="${escapeHtml(st.name)} stack peak"></progress>
+                <span class="w-8 text-right text-[10px] text-slate-400">${pct}%</span>
+              </div>
+            </td>
+          </tr>`;
+      }).join('') || '<tr><td colspan="4" class="py-4 text-center text-slate-500">--</td></tr>';
+
+      const wifiTxStr = (rf.wifi_tx_qdbm !== undefined && rf.wifi_tx_qdbm >= 0) ? `${(rf.wifi_tx_qdbm / 4).toFixed(2)} dBm` : '--';
+      document.getElementById('sysRfStrip').innerHTML = [
+        ['OP MODE', escapeHtml((rf.op || '--').toUpperCase()), 'text-cyan-300'],
+        ['FM SWEEP', rf.fm_scan ? 'ACTIVE' : 'PAUSED', rf.fm_scan ? 'text-emerald-400' : 'text-amber-300'],
+        ['WI-FI CH / LOCK', `Ch ${rf.wifi_ch || '--'} ${rf.wifi_lock ? `(Lock ${rf.wifi_lock})` : '(Hop)'}`, 'text-slate-200'],
+        ['TX PWR / CC', `${wifiTxStr} · ${escapeHtml(rf.wifi_cc || '--')}`, 'text-slate-200'],
+        ['SERIAL BAUD', `${rf.baud || 921600} bps`, 'text-slate-300'],
+        ['JSON BUFFER', formatBytes(rf.buf || 0), 'text-slate-300']
+      ].map(([k, v, cls]) => `<div class="bg-[#0c0e14] p-2 rounded border border-[#1b1f2b]"><div class="text-[9px] text-slate-500">${k}</div><div class="font-semibold mt-0.5 ${cls}">${v}</div></div>`).join('');
+
+      // Card 4: TEA5767 Hardware & 5-Byte Register Decoder
+      document.getElementById('sysTeaErrBadge').innerText = `TX err: ${t.tx_err || 0} · RX err: ${t.rx_err || 0} · Recov: ${t.recov || 0}`;
+      const txBytes = parseHexBytes5(t.tx);
+      const rxBytes = parseHexBytes5(t.rx);
+      const fmtHex = b => b ? Array.from(b).map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(' ') : '--';
+
+      let txDecoded = '<div class="text-slate-500 text-[11px]">No I2C write latched yet.</div>';
+      let hlsi = true;
+      let refHz = 32768;
+      if (txBytes) {
+        const mute = (txBytes[0] & 0x80) !== 0;
+        const sm = (txBytes[0] & 0x40) !== 0;
+        const pllTx = ((txBytes[0] & 0x3F) << 8) | txBytes[1];
+        const sud = (txBytes[2] & 0x80) !== 0;
+        const ssl = (txBytes[2] >> 5) & 0x03;
+        hlsi = (txBytes[2] & 0x10) !== 0;
+        const ms = (txBytes[2] & 0x08) !== 0;
+        const mr = (txBytes[2] & 0x04) !== 0;
+        const ml = (txBytes[2] & 0x02) !== 0;
+        const stby = (txBytes[3] & 0x40) !== 0;
+        const bl = (txBytes[3] & 0x20) !== 0;
+        const xtal = (txBytes[3] & 0x10) !== 0;
+        const smute = (txBytes[3] & 0x08) !== 0;
+        const hcc = (txBytes[3] & 0x04) !== 0;
+        const snc = (txBytes[3] & 0x02) !== 0;
+        const pllref = (txBytes[4] & 0x80) !== 0;
+        const dtc = (txBytes[4] & 0x40) !== 0;
+        refHz = xtal ? 32768 : 50000;
+        const txFreq = ((pllTx * refHz / 4) + (hlsi ? -225000 : 225000)) / 1e6;
+        const sslNames = ['N/A', 'Low (5)', 'Mid (7)', 'High (10)'];
+
+        txDecoded = `
+          <div class="flex flex-wrap gap-1 mb-1.5">
+            ${sysFlagPill('MUTE', mute, 'bg-amber-950 text-amber-300 border-amber-800')}
+            ${sysFlagPill('SEARCH', sm)}
+            ${sysFlagPill(hlsi ? 'HLSI +225k' : 'LLSI -225k', true)}
+            ${sysFlagPill(ms ? 'MONO' : 'STEREO', !ms, 'bg-emerald-950 text-emerald-300 border-emerald-800')}
+            ${sysFlagPill('SMUTE', smute)}
+            ${sysFlagPill('HCC', hcc)}
+            ${sysFlagPill('SNC', snc)}
+            ${sysFlagPill('STBY', stby, 'bg-rose-950 text-rose-300 border-rose-800')}
+            ${sysFlagPill(dtc ? '75µs US' : '50µs EU', true, 'bg-slate-800 text-slate-300 border-slate-700')}
+            ${sysFlagPill(bl ? 'JP Band' : 'EU/US Band', true, 'bg-slate-800 text-slate-300 border-slate-700')}
+          </div>
+          <div class="text-[11px] text-slate-400">PLL: <span class="text-white">0x${pllTx.toString(16).toUpperCase().padStart(4, '0')}</span> (${txFreq.toFixed(2)} MHz) · XTAL: ${xtal ? '32.768 kHz' : (pllref ? '6.5 MHz' : '13 MHz')} · SSL: ${sslNames[ssl]} · SUD: ${sud ? 'Up' : 'Down'}${(ml || mr) ? ` · Mute(${ml ? 'L' : ''}${mr ? 'R' : ''})` : ''}</div>`;
+      }
+
+      let rxDecoded = '<div class="text-slate-500 text-[11px]">No I2C status read yet.</div>';
+      if (rxBytes) {
+        const rfFlag = (rxBytes[0] & 0x80) !== 0;
+        const blf = (rxBytes[0] & 0x40) !== 0;
+        const pllRx = ((rxBytes[0] & 0x3F) << 8) | rxBytes[1];
+        const stereo = (rxBytes[2] & 0x80) !== 0;
+        const ifCnt = rxBytes[2] & 0x7F;
+        const ifLock = ifCnt >= 0x31 && ifCnt <= 0x3E;
+        const lev = (rxBytes[3] >> 4) & 0x0F;
+        const ci = (rxBytes[3] >> 1) & 0x07;
+        const rxFreq = ((pllRx * refHz / 4) + (hlsi ? -225000 : 225000)) / 1e6;
+
+        rxDecoded = `
+          <div class="flex flex-wrap gap-1 mb-1.5">
+            ${sysFlagPill('READY (RF)', rfFlag, 'bg-emerald-950 text-emerald-300 border-emerald-800')}
+            ${sysFlagPill('BAND LIMIT', blf, 'bg-amber-950 text-amber-300 border-amber-800')}
+            ${sysFlagPill(stereo ? 'STEREO PILOT' : 'MONO', stereo, 'bg-cyan-950 text-cyan-300 border-cyan-800')}
+            ${sysFlagPill(ifLock ? '225kHz IF LOCK' : 'IF OFFSET', ifLock, 'bg-emerald-950 text-emerald-300 border-emerald-800')}
+          </div>
+          <div class="text-[11px] text-slate-400">PLL: <span class="text-white">0x${pllRx.toString(16).toUpperCase().padStart(4, '0')}</span> (${rxFreq.toFixed(2)} MHz) · IF: <span class="${ifLock ? 'text-emerald-400' : 'text-amber-300'}">0x${ifCnt.toString(16).toUpperCase().padStart(2, '0')} (${ifCnt})</span> · ADC LEV: <span class="text-cyan-300">${lev}/15</span> · CI: ${ci}</div>`;
+      }
+
+      document.getElementById('sysTeaDetails').innerHTML = `
+        <div class="bg-[#0c0e14] p-2.5 rounded border border-[#1b1f2b]">
+          <div class="flex items-center justify-between text-[10px] mb-1.5">
+            <span class="text-slate-400 font-semibold">WRITE SHADOW (TX[0..4])</span>
+            <span class="text-cyan-300 select-all">${fmtHex(txBytes)}</span>
+          </div>
+          ${txDecoded}
+        </div>
+        <div class="bg-[#0c0e14] p-2.5 rounded border border-[#1b1f2b]">
+          <div class="flex items-center justify-between text-[10px] mb-1.5">
+            <span class="text-slate-400 font-semibold">STATUS READBACK (RX[0..4])</span>
+            <span class="text-purple-300 select-all">${fmtHex(rxBytes)}</span>
+          </div>
+          ${rxDecoded}
+        </div>`;
+    }
+
     // Auto-refresh tables every 2 seconds
     setInterval(() => {
       const { wifiPruned, blePruned } = pruneStaleDevices();
@@ -2779,6 +3187,9 @@
       }
       if (discoveredBles.size > 0 && !blePruned && !tabs.ble.content.classList.contains('hidden')) {
         renderBleTable();
+      }
+      if (port && keepRunning && activeTab === 'system') {
+        sendSerialCommand('SYS_INFO');
       }
     }, 2000);
   </script>

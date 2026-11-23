@@ -15,6 +15,23 @@ struct FmReading {
     bool    bandLimit;
 };
 
+struct TeaDiagInfo {
+    uint8_t  i2cAddr;
+    uint8_t  sdaPin;
+    uint8_t  sclPin;
+    uint32_t clockHz;
+    bool     initialized;
+    bool     online;
+    uint8_t  lastError;
+    uint16_t txErrors;
+    uint16_t rxErrors;
+    uint16_t busRecoveries;
+    bool     hasTx;
+    bool     hasRx;
+    uint8_t  lastTx[5];
+    uint8_t  lastRx[5];
+};
+
 class TEA5767Driver {
 public:
     explicit TEA5767Driver(TwoWire &wire = Wire1, uint8_t i2cAddr = TEA5767_I2C_ADDR);
@@ -41,11 +58,21 @@ public:
     float   getCurrentFrequency() const { return m_currentFreq; }
     bool    isMuted() const { return m_isMuted; }
     bool    isMono() const { return m_isMono; }
+    void    getDiagnostics(TeaDiagInfo &out) const;
 
 private:
     TwoWire &m_wire;
     uint8_t  m_i2cAddr;
     uint8_t  m_lastError;
+    bool     m_initialized;
+    bool     m_online;
+    uint16_t m_txErrors;
+    uint16_t m_rxErrors;
+    uint16_t m_busRecoveries;
+    bool     m_hasTx;
+    bool     m_hasRx;
+    uint8_t  m_lastTx[5];
+    uint8_t  m_lastRx[5];
     float    m_currentFreq;
     bool     m_isMuted;
     bool     m_isMono;
