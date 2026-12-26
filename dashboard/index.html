@@ -8,350 +8,418 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
-      --bg: #08090d;
-      --panel: #0f1117;
-      --panel-hover: #151821;
-      --border: #1a1e29;
-      --border-bright: #272d3e;
-      --text-muted: #5e6678;
-      --text: #d4d9e5;
-      --accent-fm: #06b6d4;
-      --accent-wifi: #10b981;
-      --accent-ble: #a855f7;
+      --bg: #0e0e0f;
+      --surface: #151517;
+      --raised: #1c1c1f;
+      --hover: rgba(255, 255, 255, 0.035);
+      --plot: #09090a;
+      --border: #28282d;
+      --border-strong: #3d3d44;
+      --text: #ececef;
+      --text-dim: #96969e;
+      --text-muted: #64646c;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --accent-border: rgba(245, 158, 11, 0.48);
+      --ok: #22c55e;
+      --warn: #eab308;
+      --err: #ef4444;
     }
     body {
       background-color: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
     .mono {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-variant-numeric: tabular-nums;
     }
     .panel {
-      background-color: var(--panel);
+      background-color: var(--surface);
       border: 1px solid var(--border);
+      border-radius: 2px;
     }
-    .panel-hover:hover {
-      background-color: var(--panel-hover);
+    .gw-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.4rem 0.75rem;
+      background-color: var(--raised);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      letter-spacing: 0.04em;
+    }
+    .gw-btn {
+      background-color: var(--raised);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 0.2rem 0.55rem;
+      font-size: 11px;
+      line-height: 1.3;
+      transition: background-color 0.12s, color 0.12s, border-color 0.12s;
+      cursor: pointer;
+    }
+    .gw-btn:hover:not(:disabled) {
+      background-color: #252529;
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .gw-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .gw-btn-primary {
+      background-color: var(--accent);
+      color: #0e0e0f;
+      border: 1px solid var(--accent);
+      border-radius: 2px;
+      padding: 0.25rem 0.75rem;
+      font-size: 11px;
+      font-weight: 600;
+      transition: filter 0.12s;
+      cursor: pointer;
+    }
+    .gw-btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+    .gw-btn-primary:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .gw-btn-active {
+      background-color: var(--accent-soft);
+      color: #fbbf24;
+      border: 1px solid var(--accent-border);
+      border-radius: 2px;
+      padding: 0.2rem 0.55rem;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .gw-btn-danger {
+      background-color: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 2px;
+      padding: 0.2rem 0.55rem;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .gw-input {
+      background-color: var(--plot);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 0.2rem 0.5rem;
+      font-size: 11px;
+      outline: none;
+    }
+    .gw-input:focus {
+      border-color: var(--accent);
+    }
+    .gw-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.05rem 0.4rem;
+      border-radius: 2px;
+      font-size: 10px;
+      background-color: var(--raised);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
     }
     canvas.waterfall-canvas {
       image-rendering: pixelated;
-      background-color: #040507;
+      background-color: var(--plot);
     }
     .tab-btn {
       position: relative;
       flex: none;
-      transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+      padding: 0.55rem 0.85rem;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-dim);
+      border-radius: 0;
+      border: 0;
+      background: transparent;
+      transition: color 0.12s ease-in-out, background-color 0.12s ease-in-out;
+      cursor: pointer;
+    }
+    .tab-btn:hover {
+      color: var(--text);
+      background-color: var(--hover);
     }
     .tab-btn.active,
     .tab-btn[aria-selected="true"] {
-      background-color: #1a1e2b;
-      color: #ffffff;
-      border-color: #3b82f6;
+      color: var(--text);
+      background-color: transparent;
     }
     .tab-btn[aria-selected="true"]::after {
       content: "";
       position: absolute;
-      inset: auto 6px 0;
-      border-block-end: 2px solid #38bdf8;
+      inset: auto 0 0;
+      border-block-end: 2px solid var(--accent);
+    }
+    .gw-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background-color: #19191c;
+      color: var(--text-dim);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+      padding: 0.4rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .gw-table tbody tr {
+      border-bottom: 1px solid #202024;
+    }
+    .gw-table tbody tr:hover {
+      background-color: var(--hover);
+    }
+    .gw-table tbody td {
+      padding: 0.38rem 0.65rem;
     }
     progress.sys-meter {
       appearance: none;
       border: 0 solid;
       overflow: clip;
       width: 100%;
-      height: 6px;
-      border-radius: 9999px;
-      background: #1b202e;
+      height: 4px;
+      border-radius: 1px;
+      background: #242429;
       display: block;
     }
     progress.sys-meter::-webkit-progress-bar {
       background: transparent;
     }
     progress.sys-meter::-webkit-progress-value {
-      background: var(--meter-fill, #22d3ee);
-      border-radius: 9999px;
+      background: var(--meter-fill, var(--accent));
+      border-radius: 1px;
       transition: inline-size 0.2s ease;
     }
     progress.sys-meter::-moz-progress-bar {
-      background: var(--meter-fill, #22d3ee);
-      border-radius: 9999px;
+      background: var(--meter-fill, var(--accent));
+      border-radius: 1px;
     }
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #090b10;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #1f2533;
-      border-radius: 3px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #2e374d;
-    }
+    /* Harmonize legacy dynamic JS surface tokens to matte charcoal instrument palette */
+    .bg-\[\#090c13\], .bg-\[\#0c0e14\] { background-color: #111113 !important; }
+    .bg-\[\#141824\], .bg-\[\#141720\] { background-color: var(--raised) !important; }
+    .bg-\[\#1b202e\] { background-color: #242429 !important; }
+    .border-\[\#171d2b\], .border-\[\#1b1f2b\], .border-\[\#232938\], .border-\[\#161a24\] { border-color: var(--border) !important; }
+    .hover\:bg-\[\#141824\]:hover { background-color: var(--hover) !important; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: #2c2c32; border-radius: 1px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f47; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col p-3 text-sm">
+<body class="min-h-screen flex flex-col text-sm">
 
-  <!-- Header -->
-  <header class="panel rounded-lg px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-3 shadow-lg">
-    <div class="flex items-center space-x-3">
-      <div class="flex items-center space-x-2">
-        <span class="w-2.5 h-2.5 rounded-full bg-slate-600 transition-colors duration-300" id="statusDot"></span>
-        <span class="font-bold tracking-tight text-white mono text-xs">GHOSTWAVE</span>
+  <!-- Instrument Top Bar -->
+  <header class="bg-[#151517] border-b border-[#28282d] px-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-4 min-w-0">
+      <div class="flex items-center gap-2 py-2 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-[#52525b] transition-colors duration-200" id="statusDot"></span>
+        <span class="font-semibold tracking-wider text-[#ececef] mono text-xs">GHOSTWAVE</span>
+        <span class="text-[#3d3d44] mono text-xs">/</span>
+        <span class="text-[11px] text-[#96969e] mono" id="statusLabel">DISCONNECTED</span>
       </div>
-      <span class="text-xs text-slate-600 font-mono">|</span>
-      <span class="text-xs text-slate-400 mono font-medium" id="statusLabel">DISCONNECTED</span>
+
+      <!-- Flush Underlined Tablist -->
+      <nav role="tablist" aria-label="GhostWave Views" class="flex flex-nowrap items-center overflow-x-auto border-l border-[#28282d] pl-2">
+        <button type="button" role="tab" aria-selected="true" id="tabBtnRadio" class="tab-btn active flex items-center gap-1.5">
+          <span>Radio FM</span>
+          <span id="badgeRadioCount" class="gw-tag mono">0</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" id="tabBtnWifi" class="tab-btn flex items-center gap-1.5">
+          <span>Wi-Fi 2.4G</span>
+          <span id="badgeWifiCount" class="gw-tag mono">0</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" id="tabBtnBle" class="tab-btn flex items-center gap-1.5">
+          <span>BLE</span>
+          <span id="badgeBleCount" class="gw-tag mono">0</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" id="tabBtnSystem" class="tab-btn flex items-center gap-1.5">
+          <span>System</span>
+          <span id="badgeSysHealth" class="gw-tag mono">--</span>
+        </button>
+      </nav>
     </div>
 
-    <!-- Navigation Tabs -->
-    <nav role="tablist" aria-label="GhostWave Views" class="flex flex-nowrap items-center overflow-x-auto bg-[#0a0c12] p-1 rounded-md border border-[#1b1f2b] space-x-1">
-      <button type="button" role="tab" aria-selected="true" id="tabBtnRadio" class="tab-btn active px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-300">
-        <span>Radio (FM)</span>
-        <span id="badgeRadioCount" class="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-1.5 rounded-full">0</span>
-      </button>
-      <button type="button" role="tab" aria-selected="false" id="tabBtnWifi" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
-        <span>Wi-Fi (2.4 GHz)</span>
-        <span id="badgeWifiCount" class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 rounded-full">0</span>
-      </button>
-      <button type="button" role="tab" aria-selected="false" id="tabBtnBle" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
-        <span>Bluetooth LE</span>
-        <span id="badgeBleCount" class="text-[10px] bg-purple-950 text-purple-300 border border-purple-800 px-1.5 rounded-full">0</span>
-      </button>
-      <button type="button" role="tab" aria-selected="false" id="tabBtnSystem" class="tab-btn px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 border border-transparent text-slate-400 hover:text-slate-200">
-        <span>System</span>
-        <span id="badgeSysHealth" class="text-[10px] bg-slate-800 text-slate-400 border border-slate-700 px-1.5 rounded-full">--</span>
-      </button>
-    </nav>
-
-    <!-- Metrics & Serial Controls -->
-    <div class="flex items-center space-x-4 mono text-xs">
-      <div class="hidden sm:flex items-center space-x-3 text-slate-400">
-        <div><span class="text-slate-500">SWEEP:</span> <span id="sweepVal" class="text-slate-200 font-semibold">-- ms</span></div>
-        <div><span class="text-slate-500">RATE:</span> <span id="fpsVal" class="text-cyan-400 font-semibold">0.0 Hz</span></div>
-        <div><span class="text-slate-500">SEQ:</span> <span id="seqVal" class="text-slate-300">#0</span></div>
+    <!-- Telemetry Counters & Serial Controls -->
+    <div class="flex items-center gap-3 mono text-[11px] py-1.5">
+      <div class="hidden md:flex items-center gap-3 text-[#96969e] border-r border-[#28282d] pr-3">
+        <div><span class="text-[#64646c]">SWP</span> <span id="sweepVal" class="text-[#ececef]">-- ms</span></div>
+        <div><span class="text-[#64646c]">RATE</span> <span id="fpsVal" class="text-[#f59e0b]">0.0 Hz</span></div>
+        <div><span class="text-[#64646c]">SEQ</span> <span id="seqVal" class="text-[#96969e]">#0</span></div>
       </div>
 
-      <div class="flex items-center space-x-2">
-        <button id="connectBtn" class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium px-3.5 py-1 rounded text-xs transition flex items-center gap-1 disabled:opacity-40">
-          <span>Connect</span>
-        </button>
-        <button id="disconnectBtn" disabled class="bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] px-2.5 py-1 rounded text-xs transition disabled:opacity-40 disabled:hover:bg-[#141720] disabled:text-slate-500">
-          Disconnect
-        </button>
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="connectBtn" class="gw-btn-primary">Connect</button>
+        <button type="button" id="disconnectBtn" disabled class="gw-btn">Disconnect</button>
       </div>
     </div>
   </header>
 
+  <div class="flex-1 flex flex-col p-2.5 gap-2.5 max-w-[1680px] w-full mx-auto">
   <!-- Tab 1: Radio (FM) -->
-  <main id="tabContentRadio" role="tabpanel" aria-labelledby="tabBtnRadio" class="flex-1 flex flex-col gap-3">
-    <!-- Spectrum Trace & Waterfall -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-      <!-- Spectrum Chart (7 cols) -->
-      <section class="lg:col-span-7 panel rounded-lg p-3 flex flex-col">
-        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-          <div class="flex items-center space-x-2">
-            <span class="text-white font-semibold">FM SPECTRUM ANALYZER</span>
-            <span class="text-slate-500">(87.5 – 108.0 MHz, 103 Bins)</span>
-          </div>
-          <div class="flex items-center space-x-2">
-            <span id="fmI2cBadge" class="hidden text-rose-300 font-bold bg-rose-950 border border-rose-800 px-2 py-0.5 rounded text-[10px]">
-              I2C ERROR (No ACK)
-            </span>
-            <span class="text-slate-400">PEAK:</span>
-            <span id="fmPeakBadge" class="text-cyan-300 font-bold bg-[#141722] border border-[#232a3d] px-2 py-0.5 rounded">
-              -- MHz [--]
-            </span>
-            <button id="fmClearChBtn" class="hidden text-emerald-300 font-bold bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-800 px-2 py-0.5 rounded transition" title="Cleanest unused FM frequency (lowest signal + lowest ±200 kHz neighbors). Click to tune.">
-              FREE: --
-            </button>
-          </div>
+  <main id="tabContentRadio" role="tabpanel" aria-labelledby="tabBtnRadio" class="flex-1 flex flex-col gap-2.5">
+    <!-- Unified Panadapter: Spectrum Flush Above Waterfall -->
+    <section class="panel flex flex-col overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">FM PANADAPTER</span>
+          <span class="text-[#64646c]">87.5–108.0 MHz · 103 BINS · TEA5767</span>
         </div>
-        <div class="relative h-56 w-full">
-          <canvas id="spectrumChart"></canvas>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="fmI2cBadge" class="hidden px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70">I2C NACK</span>
+          <span class="text-[#64646c]">PEAK</span>
+          <span id="fmPeakBadge" class="gw-tag text-[#fbbf24] border-[#3d3d44]">-- MHz [--]</span>
+          <button type="button" id="fmClearChBtn" class="hidden gw-btn text-emerald-400 border-emerald-800/70" title="Cleanest unused FM frequency (lowest signal + lowest ±200 kHz neighbors). Click to tune.">
+            FREE: --
+          </button>
+          <span class="text-[#28282d]">|</span>
+          <button type="button" id="pauseWaterfallBtn" class="gw-btn">Pause</button>
+          <button type="button" id="clearWaterfallBtn" class="gw-btn">Clear</button>
         </div>
-      </section>
+      </div>
+      <!-- Spectrum Trace -->
+      <div class="relative h-48 w-full bg-[#09090a] px-1 pt-1">
+        <canvas id="spectrumChart"></canvas>
+      </div>
+      <!-- Flush Waterfall Directly Below Spectrum -->
+      <div class="relative w-full border-t border-[#28282d] bg-[#09090a]">
+        <canvas id="waterfallCanvas" height="150" class="waterfall-canvas w-full block"></canvas>
+      </div>
+      <div class="flex justify-between text-[10px] mono text-[#64646c] px-2.5 py-1 bg-[#111113] border-t border-[#28282d]">
+        <span>87.5 MHz</span>
+        <span>92.6 MHz</span>
+        <span>97.8 MHz</span>
+        <span>102.9 MHz</span>
+        <span>108.0 MHz</span>
+      </div>
+    </section>
 
-      <!-- Waterfall Spectrogram (5 cols) -->
-      <section class="lg:col-span-5 panel rounded-lg p-3 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-            <span class="text-white font-semibold">WATERFALL SPECTROGRAM</span>
-            <div class="space-x-1">
-              <button id="pauseWaterfallBtn" class="px-2 py-0.5 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-[11px]">
-                Pause
-              </button>
-              <button id="clearWaterfallBtn" class="px-2 py-0.5 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-[11px]">
-                Clear
-              </button>
-            </div>
-          </div>
-          <div class="relative w-full rounded overflow-hidden border border-[#1b1f2b] bg-black">
-            <canvas id="waterfallCanvas" height="180" class="waterfall-canvas w-full block"></canvas>
-          </div>
-          <div class="flex justify-between text-[10px] mono text-slate-500 mt-1 px-1">
-            <span>87.5 MHz</span>
-            <span>92.6 MHz</span>
-            <span>97.8 MHz</span>
-            <span>102.9 MHz</span>
-            <span>108.0 MHz</span>
-          </div>
+    <!-- Receiver / Tuner / Bug Hunter Control Deck -->
+    <section class="panel flex flex-col">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">RECEIVER CONTROL</span>
+          <span class="text-[#64646c]">3.5mm Audio Out</span>
         </div>
-        <div class="mt-2 text-[11px] mono text-slate-400 bg-[#0b0d13] p-2 rounded border border-[#1a1e29] flex justify-between items-center">
-          <div><span class="text-slate-500">Tuner:</span> Philips TEA5767 (Wire1)</div>
-          <div><span class="text-slate-500">Step:</span> 200 kHz sweep / 100 kHz peak lock</div>
-        </div>
-      </section>
-    </div>
-
-    <!-- Mode Selector & Tuner / Bug Hunter Controls -->
-    <section class="panel rounded-lg p-3 flex flex-col bg-[#0e111a] border border-[#1e2333]">
-      <div class="flex flex-wrap items-center justify-between pb-2 mb-3 border-b border-[#1b1f2b] text-xs mono gap-2">
-        <div class="flex items-center space-x-3">
-          <span class="text-white font-semibold flex items-center space-x-1.5">
-            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-            <span>FM RECEIVER / TUNER</span>
-          </span>
-          <span class="text-slate-500 text-[11px]">(Output: 3.5mm Audio Jack)</span>
-        </div>
-        <div class="flex items-center space-x-2">
-          <button id="modeSweepBtn" class="px-3 py-1 rounded text-xs font-semibold bg-cyan-600 text-white border border-cyan-500 transition">
-            SPECTRUM SWEEP
-          </button>
-          <button id="modeTunerBtn" class="px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-slate-400 border border-[#232938] hover:text-white transition">
-            LIVE TUNER
-          </button>
-          <button id="modeBugBtn" class="px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-amber-400 border border-[#3d2f14] hover:bg-[#261e0e] transition">
-            RF BUG HUNTER
-          </button>
+        <div class="flex items-center gap-1">
+          <button type="button" id="modeSweepBtn" class="gw-btn-active">SPECTRUM SWEEP</button>
+          <button type="button" id="modeTunerBtn" class="gw-btn">LIVE TUNER</button>
+          <button type="button" id="modeBugBtn" class="gw-btn">RF BUG HUNTER</button>
         </div>
       </div>
 
       <!-- Section A: Standard FM Tuner Controls -->
-      <div id="tunerControlsSection" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-        <!-- Frequency Dial / Display (4 cols) -->
-        <div class="md:col-span-4 bg-[#0a0c12] p-3 rounded-lg border border-[#181c28] flex flex-col items-center justify-center text-center">
-          <div class="text-[11px] text-slate-500 mono mb-1">TUNED FREQUENCY</div>
-          <div class="flex items-baseline space-x-2">
-            <span id="tunerDisplayFreq" class="text-3xl font-extrabold text-cyan-400 mono">87.5</span>
-            <span class="text-sm font-semibold text-slate-400 mono">MHz</span>
-          </div>
-          <div class="mt-2 flex items-center space-x-1.5">
-            <input id="tunerDirectInput" type="number" step="0.1" min="87.5" max="108.0" placeholder="e.g. 98.3" class="w-20 bg-[#141722] text-center text-cyan-300 border border-[#232a3d] rounded px-1.5 py-0.5 text-xs mono outline-none focus:border-cyan-500">
-            <button id="tunerTuneBtn" class="px-2 py-0.5 bg-cyan-900 hover:bg-cyan-800 text-cyan-200 border border-cyan-700 rounded text-xs mono font-semibold">
-              Tune
-            </button>
-          </div>
-        </div>
-
-        <!-- Slider & Step Controls (5 cols) -->
-        <div class="md:col-span-5 flex flex-col justify-center space-y-2">
-          <div class="flex justify-between text-[11px] mono text-slate-400">
-            <span>87.5 MHz</span>
-            <span id="tunerSliderVal" class="text-cyan-400 font-semibold">87.5 MHz</span>
-            <span>108.0 MHz</span>
-          </div>
-          <input id="tunerSlider" type="range" min="87.5" max="108.0" step="0.1" value="87.5" class="w-full accent-cyan-400 cursor-pointer">
-          <div class="flex justify-between items-center gap-1 text-xs mono">
-            <button id="btnStepDown10" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center">-1.0</button>
-            <button id="btnStepDown01" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center">-0.1</button>
-            <button id="btnSeekDown" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-cyan-300 border border-cyan-900 rounded text-center">◀ Seek</button>
-            <button id="btnSeekUp" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-cyan-300 border border-cyan-900 rounded text-center">Seek ▶</button>
-            <button id="btnStepUp01" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center">+0.1</button>
-            <button id="btnStepUp10" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center">+1.0</button>
-          </div>
-        </div>
-
-        <!-- Hardware Status & Audio Toggles (3 cols) -->
-        <div class="md:col-span-3 bg-[#0a0c12] p-3 rounded-lg border border-[#181c28] flex flex-col justify-between space-y-2 text-xs mono">
-          <div>
-            <div class="flex justify-between items-center text-[11px] text-slate-400 mb-1">
-              <span>SIGNAL LEVEL:</span>
-              <span id="tunerSignalTxt" class="text-cyan-400 font-semibold">0/15</span>
+      <div id="tunerControlsSection" class="flex flex-col">
+        <div class="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#28282d] items-stretch">
+          <!-- Frequency Readout (3 cols) -->
+          <div class="md:col-span-3 p-3 flex flex-col items-center justify-center bg-[#111113]">
+            <div class="text-[10px] text-[#64646c] mono tracking-wider mb-0.5">VFO FREQUENCY</div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="tunerDisplayFreq" class="text-3xl font-semibold text-[#f59e0b] mono tracking-tight">87.5</span>
+              <span class="text-xs text-[#64646c] mono">MHz</span>
             </div>
-            <div class="w-full bg-[#1b202e] h-2 rounded overflow-hidden">
-              <div id="tunerSignalBar" class="bg-cyan-400 h-full transition-all duration-150" style="width: 0%"></div>
+            <div class="mt-2 flex items-center gap-1">
+              <input id="tunerDirectInput" type="number" step="0.1" min="87.5" max="108.0" placeholder="98.3" class="gw-input w-20 text-center mono">
+              <button type="button" id="tunerTuneBtn" class="gw-btn-active">Tune</button>
             </div>
           </div>
-          <div class="flex items-center space-x-1.5 flex-wrap gap-y-1">
-            <span id="tunerStereoBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-500 border border-slate-700">
-              MONO
-            </span>
-            <span id="tunerIfBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-500 border border-slate-700">
-              IF: --
-            </span>
+
+          <!-- Slider & Step Controls (5 cols) -->
+          <div class="md:col-span-5 p-3 flex flex-col justify-center gap-2">
+            <div class="flex justify-between text-[10px] mono text-[#64646c]">
+              <span>87.5 MHz</span>
+              <span id="tunerSliderVal" class="text-[#ececef] font-semibold">87.5 MHz</span>
+              <span>108.0 MHz</span>
+            </div>
+            <input id="tunerSlider" type="range" min="87.5" max="108.0" step="0.1" value="87.5" class="w-full accent-[#f59e0b] cursor-pointer">
+            <div class="grid grid-cols-6 gap-1 mono">
+              <button type="button" id="btnStepDown10" class="gw-btn text-center">-1.0</button>
+              <button type="button" id="btnStepDown01" class="gw-btn text-center">-0.1</button>
+              <button type="button" id="btnSeekDown" class="gw-btn text-center text-[#fbbf24]">◀ Seek</button>
+              <button type="button" id="btnSeekUp" class="gw-btn text-center text-[#fbbf24]">Seek ▶</button>
+              <button type="button" id="btnStepUp01" class="gw-btn text-center">+0.1</button>
+              <button type="button" id="btnStepUp10" class="gw-btn text-center">+1.0</button>
+            </div>
           </div>
-          <div class="flex items-center space-x-1.5 pt-1 border-t border-[#181c28]">
-            <button id="tunerMuteBtn" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center text-[11px]">
-              MUTE
-            </button>
-            <button id="tunerMonoBtn" class="flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center text-[11px]">
-              FORCE MONO
-            </button>
-          </div>
-          <div class="flex items-center gap-1 pt-1 border-t border-[#181c28] text-[10px]">
-            <button id="tunerSoftMuteBtn" class="flex-1 py-0.5 rounded border bg-cyan-950/70 text-cyan-300 border-cyan-800 transition" title="TEA5767 Soft Mute: attenuates hiss when signal drops">SM</button>
-            <button id="tunerHccBtn" class="flex-1 py-0.5 rounded border bg-cyan-950/70 text-cyan-300 border-cyan-800 transition" title="TEA5767 High Cut Control: filters high-frequency noise on weak stations">HCC</button>
-            <button id="tunerSncBtn" class="flex-1 py-0.5 rounded border bg-cyan-950/70 text-cyan-300 border-cyan-800 transition" title="TEA5767 Stereo Noise Cancelling: blends noisy stereo into clean mono">SNC</button>
+
+          <!-- Signal & Audio DSP Controls (4 cols) -->
+          <div class="md:col-span-4 p-3 flex flex-col justify-between gap-2 text-xs mono">
+            <div>
+              <div class="flex justify-between items-center text-[10px] text-[#96969e] mb-1">
+                <span>RSSI LEVEL</span>
+                <span id="tunerSignalTxt" class="text-[#ececef]">0/15</span>
+              </div>
+              <div class="w-full bg-[#242429] h-1.5 rounded-[1px] overflow-hidden">
+                <div id="tunerSignalBar" class="bg-[#f59e0b] h-full transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="tunerStereoBadge" class="gw-tag font-semibold">MONO</span>
+              <span id="tunerIfBadge" class="gw-tag font-semibold">IF: --</span>
+            </div>
+            <div class="grid grid-cols-5 gap-1 pt-1.5 border-t border-[#28282d]">
+              <button type="button" id="tunerMuteBtn" class="gw-btn col-span-1 text-center">MUTE</button>
+              <button type="button" id="tunerMonoBtn" class="gw-btn col-span-1 text-center">MONO</button>
+              <button type="button" id="tunerSoftMuteBtn" class="gw-btn-active text-center" title="TEA5767 Soft Mute: attenuates hiss when signal drops">SM</button>
+              <button type="button" id="tunerHccBtn" class="gw-btn-active text-center" title="TEA5767 High Cut Control: filters high-frequency noise on weak stations">HCC</button>
+              <button type="button" id="tunerSncBtn" class="gw-btn-active text-center" title="TEA5767 Stereo Noise Cancelling: blends noisy stereo into clean mono">SNC</button>
+            </div>
           </div>
         </div>
 
-        <!-- FM Station Presets (localStorage) -->
-        <div class="md:col-span-12 flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#1b1f2b] text-[11px] mono">
-          <span class="text-slate-500 text-[10px] uppercase">Presets:</span>
-          <div id="fmPresetsBar" class="flex flex-wrap items-center gap-1.5"></div>
-          <button id="fmSavePresetBtn" class="px-2 py-0.5 rounded bg-[#141720] hover:bg-cyan-950 text-cyan-300 border border-[#232938] hover:border-cyan-700 text-[10px] transition" title="Save current FM frequency to browser bookmarks">
-            + Save
-          </button>
+        <!-- FM Station Presets Strip -->
+        <div class="flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-t border-[#28282d] bg-[#111113] text-[11px] mono">
+          <span class="text-[#64646c] text-[10px] uppercase tracking-wider">Presets</span>
+          <div id="fmPresetsBar" class="flex flex-wrap items-center gap-1"></div>
+          <button type="button" id="fmSavePresetBtn" class="gw-btn text-[#fbbf24]" title="Save current FM frequency to browser bookmarks">+ Save</button>
         </div>
       </div>
 
       <!-- Section B: RF Bug Hunter Panel -->
-      <div id="bugHunterSection" class="hidden flex flex-col space-y-3 pt-2">
-        <div class="flex flex-wrap items-center justify-between bg-[#150d17] p-2.5 rounded-lg border border-[#3b172a] text-xs mono gap-2">
-          <div class="flex items-center space-x-2">
-            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span class="text-amber-300 font-bold">RF BUG HUNTER (NEAR-FIELD DETECTOR)</span>
-          </div>
-          <div class="flex items-center space-x-3 text-[11px]">
-            <span class="text-slate-400">Sensitivity:</span>
-            <input id="bugSensSlider" type="range" min="4" max="13" value="7" class="w-24 accent-amber-500 cursor-pointer">
-            <span id="bugSensVal" class="text-amber-400 font-bold">Lev &ge; 7</span>
+      <div id="bugHunterSection" class="hidden flex flex-col">
+        <div class="flex flex-wrap items-center justify-between px-3 py-2 bg-[#111113] border-b border-[#28282d] text-xs mono gap-2">
+          <span class="text-[#f59e0b] font-semibold">NEAR-FIELD CARRIER DETECTOR</span>
+          <div class="flex items-center gap-2.5 text-[11px]">
+            <span class="text-[#96969e]">Threshold</span>
+            <input id="bugSensSlider" type="range" min="4" max="13" value="7" class="w-24 accent-[#f59e0b] cursor-pointer">
+            <span id="bugSensVal" class="text-[#fbbf24] font-semibold">Lev &ge; 7</span>
           </div>
         </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <!-- Threat Level (4 cols) -->
-          <div class="md:col-span-4 bg-[#0a0c12] p-3 rounded-lg border border-[#26121d] flex flex-col items-center justify-center text-center">
-            <div class="text-[10px] text-slate-500 tracking-wider mono mb-1.5">THREAT LEVEL</div>
-            <div id="threatBadge" class="px-3 py-1.5 rounded text-xs font-bold mono bg-emerald-950 text-emerald-300 border border-emerald-800">
+        <div class="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#28282d]">
+          <div class="md:col-span-4 p-3 flex flex-col items-center justify-center text-center bg-[#111113]">
+            <div class="text-[10px] text-[#64646c] tracking-wider mono mb-1.5">THREAT STATUS</div>
+            <div id="threatBadge" class="px-2.5 py-1 rounded-[2px] text-xs font-semibold mono bg-emerald-950/70 text-emerald-300 border border-emerald-800/70">
               CLEAR (No Anomalies)
             </div>
-            <div class="text-[11px] text-slate-400 mt-2 mono">
-              RF Noise Floor: <span id="bugNoiseVal" class="text-amber-300 font-bold">--</span> / 15
+            <div class="text-[11px] text-[#96969e] mt-2 mono">
+              Noise Floor: <span id="bugNoiseVal" class="text-[#ececef] font-semibold">--</span> / 15
             </div>
           </div>
-
-          <!-- Discovered Targets Table (8 cols) -->
-          <div class="md:col-span-8 overflow-x-auto bg-[#0a070c] p-2 rounded-lg border border-[#26121d]">
-            <table class="w-full text-left text-xs mono border-collapse">
+          <div class="md:col-span-8 overflow-x-auto">
+            <table class="gw-table w-full text-left text-xs mono border-collapse">
               <thead>
-                <tr class="text-slate-400 border-b border-[#2b1422] text-[11px]">
-                  <th class="py-1 px-2 font-semibold">TARGET FREQ</th>
-                  <th class="py-1 px-2 font-semibold">SIGNAL (DELTA)</th>
-                  <th class="py-1 px-2 font-semibold">IF CARRIER</th>
-                  <th class="py-1 px-2 font-semibold">SIGNATURE</th>
-                  <th class="py-1 px-2 font-semibold text-center">ACTION</th>
+                <tr>
+                  <th>TARGET FREQ</th>
+                  <th>SIGNAL (DELTA)</th>
+                  <th>IF CARRIER</th>
+                  <th>SIGNATURE</th>
+                  <th class="text-center">ACTION</th>
                 </tr>
               </thead>
-              <tbody id="bugTableBody" class="divide-y divide-[#1e0f18]">
-                <tr>
-                  <td colspan="5" class="py-4 text-center text-slate-500 text-[11px]">
-                    No near-field transmitters detected.
-                  </td>
-                </tr>
+              <tbody id="bugTableBody">
+                <tr><td colspan="5" class="py-4 text-center text-[#64646c]">No near-field transmitters detected.</td></tr>
               </tbody>
             </table>
           </div>
@@ -360,39 +428,30 @@
     </section>
 
     <!-- Detected FM Stations Table -->
-    <section class="panel rounded-lg p-3 flex-1 flex flex-col">
-      <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-        <div class="flex items-center space-x-2">
-          <span class="text-white font-semibold">FM STATIONS</span>
-          <span class="text-slate-500 text-[11px]" id="radioTableSubtitle">(Carrier Peaks)</span>
+    <section class="panel flex-1 flex flex-col overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">DETECTED FM STATIONS</span>
+          <span class="text-[#64646c]" id="radioTableSubtitle">Carrier Peaks</span>
         </div>
-        <div class="flex items-center space-x-2">
-          <button id="clearRadioBtn" class="text-xs text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded bg-[#141720] border border-[#232938]">
-            Clear List
-          </button>
-        </div>
+        <button type="button" id="clearRadioBtn" class="gw-btn">Clear</button>
       </div>
-
       <div class="overflow-x-auto flex-1 max-h-[340px]">
-        <table class="w-full text-left text-xs mono border-collapse">
+        <table class="gw-table w-full text-left text-xs mono border-collapse">
           <thead>
-            <tr class="text-slate-400 border-b border-[#1b1f2b] bg-[#0c0e14]">
-              <th class="py-2 px-3 font-semibold">FREQUENCY</th>
-              <th class="py-2 px-3 font-semibold">CARRIER LEVEL</th>
-              <th class="py-2 px-3 font-semibold">EST. SIGNAL</th>
-              <th class="py-2 px-3 font-semibold">QUALITY</th>
-              <th class="py-2 px-3 font-semibold">AUDIO</th>
-              <th class="py-2 px-3 font-semibold">IF COUNTER</th>
-              <th class="py-2 px-3 font-semibold">STATUS</th>
-              <th class="py-2 px-3 font-semibold">LAST DETECTED</th>
+            <tr>
+              <th>FREQUENCY</th>
+              <th>CARRIER LEVEL</th>
+              <th>EST. SIGNAL</th>
+              <th>QUALITY</th>
+              <th>AUDIO</th>
+              <th>IF COUNTER</th>
+              <th>STATUS</th>
+              <th>LAST DETECTED</th>
             </tr>
           </thead>
-          <tbody id="radioTableBody" class="divide-y divide-[#161a24]">
-            <tr>
-              <td colspan="8" class="py-8 text-center text-slate-500">
-                No FM carriers detected. Connect serial to start.
-              </td>
-            </tr>
+          <tbody id="radioTableBody">
+            <tr><td colspan="8" class="py-6 text-center text-[#64646c]">No FM carriers detected. Connect serial to start.</td></tr>
           </tbody>
         </table>
       </div>
@@ -400,103 +459,93 @@
   </main>
 
   <!-- Tab 2: Wi-Fi (2.4 GHz) -->
-  <main id="tabContentWifi" role="tabpanel" aria-labelledby="tabBtnWifi" class="flex-1 flex flex-col gap-3 hidden">
+  <main id="tabContentWifi" role="tabpanel" aria-labelledby="tabBtnWifi" class="flex-1 flex flex-col gap-2.5 hidden">
     <!-- Channel Histogram -->
-    <section class="panel rounded-lg p-3 flex flex-col">
-      <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-        <div class="flex items-center space-x-2">
-          <span class="text-white font-semibold">WI-FI CHANNELS (2.4 GHz)</span>
-          <span class="text-slate-500">(Channels 1 to 13, 802.11 b/g/n)</span>
+    <section class="panel flex flex-col overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">2.4 GHz CHANNEL OCCUPANCY</span>
+          <span class="text-[#64646c]">Ch 1–13 · 802.11 b/g/n</span>
         </div>
-        <div class="flex items-center space-x-1">
-          <button id="wifiDensityModeAp" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-cyan-600 text-white border border-cyan-500 transition">
-            AP Density
-          </button>
-          <button id="wifiDensityModePkts" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#141720] text-slate-400 hover:text-white border border-[#232938] transition">
-            Traffic Activity
-          </button>
+        <div class="flex items-center gap-1">
+          <button type="button" id="wifiDensityModeAp" class="gw-btn-active">AP Density</button>
+          <button type="button" id="wifiDensityModePkts" class="gw-btn">Traffic Activity</button>
         </div>
       </div>
-      <div class="relative h-52 w-full">
+      <div class="relative h-48 w-full bg-[#09090a] p-2">
         <canvas id="wifiChart"></canvas>
       </div>
-      <div class="flex items-center justify-between text-[11px] mono text-slate-500 mt-2 px-2">
-        <span class="text-cyan-400 font-medium">Ch 1 (2412 MHz)</span>
-        <span class="text-cyan-400 font-medium">Ch 6 (2437 MHz)</span>
-        <span class="text-cyan-400 font-medium">Ch 11 (2462 MHz)</span>
-        <span class="text-slate-500">Ch 13 (2472 MHz)</span>
+      <div class="flex items-center justify-between text-[10px] mono text-[#64646c] px-3 py-1 bg-[#111113] border-t border-[#28282d]">
+        <span class="text-[#96969e]">Ch 1 (2412 MHz)</span>
+        <span class="text-[#96969e]">Ch 6 (2437 MHz)</span>
+        <span class="text-[#96969e]">Ch 11 (2462 MHz)</span>
+        <span>Ch 13 (2472 MHz)</span>
       </div>
     </section>
 
     <!-- Discovered Wi-Fi Access Points Table -->
-    <section class="panel rounded-lg p-3 flex-1 flex flex-col">
-      <div class="flex flex-wrap items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono gap-2">
+    <section class="panel flex-1 flex flex-col overflow-hidden">
+      <div class="gw-head mono">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-white font-semibold">ACCESS POINTS</span>
-          <span class="text-slate-500 text-[11px]" id="wifiTableCount">0 networks active</span>
-          <span class="text-slate-700">|</span>
-          <span id="wifiClientCountBadge" class="text-emerald-400 text-[11px]">0 connected</span>
-          <button id="wifiLockBadge" onclick="toggleWifiChannelLock(0)" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-700 hover:bg-amber-900 transition" title="Click to unlock and resume 1..13 channel sweep"></button>
-          <span id="wifiEvilTwinBadge" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-700"></span>
-          <span id="wifiDeauthBadge" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-700"></span>
+          <span class="text-[#ececef] font-semibold">ACCESS POINTS</span>
+          <span class="text-[#64646c]" id="wifiTableCount">0 networks</span>
+          <span class="text-[#28282d]">|</span>
+          <span id="wifiClientCountBadge" class="text-emerald-400">0 connected</span>
+          <button type="button" id="wifiLockBadge" onclick="toggleWifiChannelLock(0)" class="hidden gw-btn-active" title="Click to unlock and resume 1..13 channel sweep"></button>
+          <span id="wifiEvilTwinBadge" class="hidden px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70"></span>
+          <span id="wifiDeauthBadge" class="hidden px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70"></span>
         </div>
-        <div class="flex items-center space-x-2">
-          <input id="wifiSearchInput" type="text" placeholder="Filter SSID or MAC..." class="bg-[#141720] text-slate-300 border border-[#232938] rounded px-2.5 py-1 text-xs outline-none focus:border-emerald-500 w-44">
-          <button id="clearWifiBtn" class="text-xs text-slate-400 hover:text-slate-200 px-2 py-1 rounded bg-[#141720] border border-[#232938]">
-            Clear
-          </button>
+        <div class="flex items-center gap-1.5">
+          <input id="wifiSearchInput" type="text" placeholder="Filter SSID or MAC..." class="gw-input w-44 mono">
+          <button type="button" id="clearWifiBtn" class="gw-btn">Clear</button>
         </div>
       </div>
 
       <div class="overflow-x-auto flex-1 max-h-[540px]">
-        <table class="w-full text-left text-xs mono border-collapse">
+        <table class="gw-table w-full text-left text-xs mono border-collapse">
           <thead>
-            <tr class="text-slate-400 border-b border-[#1b1f2b] bg-[#0c0e14]">
-              <th class="py-2 px-3 font-semibold">SSID</th>
-              <th class="py-2 px-3 font-semibold">BSSID (MAC)</th>
-              <th class="py-2 px-3 font-semibold">SECURITY</th>
-              <th class="py-2 px-3 font-semibold">CHANNEL</th>
-              <th class="py-2 px-3 font-semibold">FREQ</th>
-              <th class="py-2 px-3 font-semibold">RSSI</th>
-              <th class="py-2 px-3 font-semibold">SIGNAL</th>
-              <th class="py-2 px-3 font-semibold text-center">CLIENTS</th>
-              <th class="py-2 px-3 font-semibold">SEEN</th>
-              <th class="py-2 px-3 font-semibold">LAST SEEN</th>
+            <tr>
+              <th>SSID</th>
+              <th>BSSID (MAC)</th>
+              <th>SECURITY</th>
+              <th>CH</th>
+              <th>FREQ</th>
+              <th>RSSI</th>
+              <th>SIGNAL</th>
+              <th class="text-center">CLIENTS</th>
+              <th>SEEN</th>
+              <th>LAST SEEN</th>
             </tr>
           </thead>
-          <tbody id="wifiTableBody" class="divide-y divide-[#161a24]">
-            <tr>
-              <td colspan="10" class="py-8 text-center text-slate-500">
-                No Wi-Fi networks detected. Connect serial to start.
-              </td>
-            </tr>
+          <tbody id="wifiTableBody">
+            <tr><td colspan="10" class="py-6 text-center text-[#64646c]">No Wi-Fi networks detected. Connect serial to start.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- Directed Probe Requests (Strictly separate from associated clients) -->
-    <details id="wifiProbesSection" class="panel rounded-lg p-3">
-      <summary class="cursor-pointer flex items-center justify-between text-xs mono select-none list-none">
+    <!-- Directed Probe Requests -->
+    <details id="wifiProbesSection" class="panel overflow-hidden">
+      <summary class="gw-head mono cursor-pointer select-none list-none">
         <div class="flex items-center gap-2">
-          <span class="text-slate-300 font-semibold">DIRECTED PROBE REQUESTS</span>
-          <span id="wifiProbeCount" class="text-slate-500 text-[11px]">0 probes (unassociated devices searching for saved SSIDs)</span>
+          <span class="text-[#96969e] font-semibold">DIRECTED PROBE REQUESTS</span>
+          <span id="wifiProbeCount" class="text-[#64646c]">0 probes (unassociated STAs)</span>
         </div>
-        <span class="text-[10px] text-slate-500">Click to expand</span>
+        <span class="text-[10px] text-[#64646c]">Expand</span>
       </summary>
-      <div class="overflow-x-auto mt-2 max-h-56 border-t border-[#1b1f2b] pt-2">
-        <table class="w-full text-left text-xs mono border-collapse">
+      <div class="overflow-x-auto max-h-56">
+        <table class="gw-table w-full text-left text-xs mono border-collapse">
           <thead>
-            <tr class="text-slate-400 border-b border-[#1b1f2b] bg-[#0c0e14]">
-              <th class="py-1.5 px-3 font-semibold">DEVICE MAC</th>
-              <th class="py-1.5 px-3 font-semibold">PROBED SSID</th>
-              <th class="py-1.5 px-3 font-semibold">CH</th>
-              <th class="py-1.5 px-3 font-semibold">RSSI</th>
-              <th class="py-1.5 px-3 font-semibold">LAST SEEN</th>
+            <tr>
+              <th>DEVICE MAC</th>
+              <th>PROBED SSID</th>
+              <th>CH</th>
+              <th>RSSI</th>
+              <th>LAST SEEN</th>
             </tr>
           </thead>
-          <tbody id="wifiProbesBody" class="divide-y divide-[#161a24]">
-            <tr><td colspan="5" class="py-4 text-center text-slate-500">No directed probe requests captured yet.</td></tr>
+          <tbody id="wifiProbesBody">
+            <tr><td colspan="5" class="py-4 text-center text-[#64646c]">No directed probe requests captured yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -504,64 +553,51 @@
   </main>
 
   <!-- Tab 3: Bluetooth LE -->
-  <main id="tabContentBle" role="tabpanel" aria-labelledby="tabBtnBle" class="flex-1 flex flex-col gap-3 hidden">
-    <!-- BLE Scanner Overview -->
-    <section class="panel rounded-lg p-3 flex flex-col">
-      <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-        <div class="flex items-center space-x-2">
-          <span class="text-white font-semibold">BLUETOOTH LE SCANNER</span>
-          <span class="text-slate-500">(Active Scan · Ch 37/38/39)</span>
+  <main id="tabContentBle" role="tabpanel" aria-labelledby="tabBtnBle" class="flex-1 flex flex-col gap-2.5 hidden">
+    <!-- Compact Hairline Telemetry Strip -->
+    <section class="panel overflow-hidden">
+      <div class="grid grid-cols-3 divide-x divide-[#28282d] mono">
+        <div class="px-3 py-2 cursor-help" title="Total unique Bluetooth LE devices seen in the last 3 minutes.">
+          <div class="text-[10px] text-[#64646c] uppercase tracking-wider">Total Discovered</div>
+          <div id="bleTotalDevices" class="text-xl font-semibold text-[#ececef] mt-0.5">0</div>
         </div>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center mono">
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Total unique Bluetooth LE devices seen in the last 3 minutes.">
-          <div class="text-[10px] text-slate-500 uppercase tracking-wider">Total Discovered</div>
-          <div id="bleTotalDevices" class="text-2xl font-bold text-purple-400 mt-0.5">0</div>
+        <div class="px-3 py-2 cursor-help" title="Unique Bluetooth LE devices heard in the latest 120ms active scan cycle (Ch 37/38/39).">
+          <div class="text-[10px] text-[#64646c] uppercase tracking-wider">Active (120ms Sweep)</div>
+          <div id="bleActiveCurrent" class="text-xl font-semibold text-[#ececef] mt-0.5">0</div>
         </div>
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Unique Bluetooth LE devices heard in the latest 120ms scan cycle.">
-          <div class="text-[10px] text-slate-500 uppercase tracking-wider">Active (Sweep)</div>
-          <div id="bleActiveCurrent" class="text-2xl font-bold text-white mt-0.5">0</div>
-        </div>
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Strongest Bluetooth LE signal detected in the latest scan. Closer to 0 dBm means closer to the ESP32.">
-          <div class="text-[10px] text-slate-500 uppercase tracking-wider">Peak RSSI</div>
-          <div id="blePeakRssi" class="text-2xl font-bold text-cyan-400 mt-0.5">--</div>
+        <div class="px-3 py-2 cursor-help" title="Strongest Bluetooth LE signal detected in the latest scan. Closer to 0 dBm means closer to the ESP32.">
+          <div class="text-[10px] text-[#64646c] uppercase tracking-wider">Peak RSSI</div>
+          <div id="blePeakRssi" class="text-xl font-semibold text-[#f59e0b] mt-0.5">--</div>
         </div>
       </div>
     </section>
 
     <!-- Discovered BLE Devices Table -->
-    <section class="panel rounded-lg p-3 flex-1 flex flex-col">
-      <div class="flex flex-wrap items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono gap-2">
-        <div class="flex items-center space-x-2">
-          <span class="text-white font-semibold">DISCOVERED BLE DEVICES</span>
-          <span class="text-slate-500 text-[11px]" id="bleTableCount">0 devices active</span>
+    <section class="panel flex-1 flex flex-col overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">BLUETOOTH LE DEVICES</span>
+          <span class="text-[#64646c]" id="bleTableCount">0 devices</span>
         </div>
-        <div class="flex items-center space-x-2">
-          <input id="bleSearchInput" type="text" placeholder="Filter Name, Vendor, MAC..." class="bg-[#141720] text-slate-300 border border-[#232938] rounded px-2.5 py-1 text-xs outline-none focus:border-purple-500 w-48">
-          <button id="clearBleBtn" class="text-xs text-slate-400 hover:text-slate-200 px-2 py-1 rounded bg-[#141720] border border-[#232938]">
-            Clear
-          </button>
+        <div class="flex items-center gap-1.5">
+          <input id="bleSearchInput" type="text" placeholder="Filter Name, Vendor, MAC..." class="gw-input w-48 mono">
+          <button type="button" id="clearBleBtn" class="gw-btn">Clear</button>
         </div>
       </div>
-
-      <div class="overflow-x-auto flex-1 max-h-[540px]">
-        <table class="w-full text-left text-xs mono border-collapse">
+      <div class="overflow-x-auto flex-1 max-h-[560px]">
+        <table class="gw-table w-full text-left text-xs mono border-collapse">
           <thead>
-            <tr class="text-slate-400 border-b border-[#1b1f2b] bg-[#0c0e14]">
-              <th class="py-2 px-3 font-semibold">DEVICE</th>
-              <th class="py-2 px-3 font-semibold">MAC &amp; TYPE</th>
-              <th class="py-2 px-3 font-semibold">VENDOR / SERVICE</th>
-              <th class="py-2 px-3 font-semibold">SIGNAL</th>
-              <th class="py-2 px-3 font-semibold">SEEN</th>
-              <th class="py-2 px-3 font-semibold">LAST SEEN</th>
+            <tr>
+              <th>DEVICE</th>
+              <th>MAC &amp; TYPE</th>
+              <th>VENDOR / SERVICE</th>
+              <th>SIGNAL</th>
+              <th>SEEN</th>
+              <th>LAST SEEN</th>
             </tr>
           </thead>
-          <tbody id="bleTableBody" class="divide-y divide-[#161a24]">
-            <tr>
-              <td colspan="6" class="py-8 text-center text-slate-500">
-                No BLE devices detected. Connect serial to start.
-              </td>
-            </tr>
+          <tbody id="bleTableBody">
+            <tr><td colspan="6" class="py-6 text-center text-[#64646c]">No BLE devices detected. Connect serial to start.</td></tr>
           </tbody>
         </table>
       </div>
@@ -569,155 +605,140 @@
   </main>
 
   <!-- Tab 4: System & Hardware Diagnostics -->
-  <main id="tabContentSystem" role="tabpanel" aria-labelledby="tabBtnSystem" class="flex-1 flex flex-col gap-3 hidden">
-    <!-- Overview KPIs -->
-    <section class="panel rounded-lg p-3 flex flex-col">
-      <div class="flex flex-wrap items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono gap-2">
-        <div class="flex items-center space-x-2">
-          <span class="text-white font-semibold">ESP32 &amp; TEA5767 SYSTEM DIAGNOSTICS</span>
-          <span id="sysUptimeBadge" class="text-[10px] px-2 py-0.5 rounded bg-[#12151e] text-slate-400 border border-[#1f2433]">UPTIME: --</span>
-          <span id="sysResetBadge" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">RESET: --</span>
+  <main id="tabContentSystem" role="tabpanel" aria-labelledby="tabBtnSystem" class="flex-1 flex flex-col gap-2.5 hidden">
+    <!-- Top Hairline Telemetry Strip -->
+    <section class="panel overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[#ececef] font-semibold">HARDWARE DIAGNOSTICS</span>
+          <span id="sysUptimeBadge" class="gw-tag">UPTIME: --</span>
+          <span id="sysResetBadge" class="gw-tag">RESET: --</span>
         </div>
-        <div class="flex items-center space-x-2">
-          <span id="sysUpdatedAt" class="text-[10px] text-slate-500">Waiting for SYS_INFO...</span>
-          <button type="button" id="refreshSysBtn" class="text-xs text-cyan-300 hover:text-white px-2.5 py-0.5 rounded bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800 transition">
-            Refresh
-          </button>
+        <div class="flex items-center gap-2">
+          <span id="sysUpdatedAt" class="text-[10px] text-[#64646c]">Waiting for SYS_INFO...</span>
+          <button type="button" id="refreshSysBtn" class="gw-btn">Refresh</button>
         </div>
       </div>
-
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mono">
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="ESP32 silicon model, hardware revision, core count, and active CPU frequency.">
-          <div class="text-[10px] text-slate-500 uppercase tracking-wider">Silicon &amp; CPU</div>
-          <div id="sysKpiChip" class="text-base font-bold text-white mt-0.5 truncate">--</div>
-          <div id="sysKpiCpu" class="text-[10px] text-cyan-400 mt-0.5">--</div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#28282d] mono">
+        <div class="px-3 py-2 cursor-help" title="ESP32 silicon model, hardware revision, core count, and active CPU frequency.">
+          <div class="text-[10px] text-[#64646c] uppercase tracking-wider">Silicon &amp; CPU</div>
+          <div id="sysKpiChip" class="text-sm font-semibold text-[#ececef] mt-0.5 truncate">--</div>
+          <div id="sysKpiCpu" class="text-[10px] text-[#96969e] mt-0.5">--</div>
         </div>
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Free internal heap memory vs total heap, plus fragmentation (largest contiguous allocatable block).">
-          <div class="flex items-center justify-between text-[10px] text-slate-500 uppercase tracking-wider">
+        <div class="px-3 py-2 cursor-help" title="Free internal heap memory vs total heap, plus fragmentation (largest contiguous allocatable block).">
+          <div class="flex items-center justify-between text-[10px] text-[#64646c] uppercase tracking-wider">
             <span>Internal Heap</span>
-            <span id="sysKpiHeapPct" class="text-emerald-400 font-semibold">--</span>
+            <span id="sysKpiHeapPct" class="text-[#ececef]">--</span>
           </div>
-          <div id="sysKpiHeap" class="text-base font-bold text-emerald-400 mt-0.5">--</div>
+          <div id="sysKpiHeap" class="text-sm font-semibold text-emerald-400 mt-0.5">--</div>
           <progress id="sysKpiHeapBar" class="sys-meter mt-1.5" value="0" max="100" aria-label="Internal heap usage"></progress>
         </div>
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="Firmware sketch size inside the active OTA/App flash partition.">
-          <div class="flex items-center justify-between text-[10px] text-slate-500 uppercase tracking-wider">
+        <div class="px-3 py-2 cursor-help" title="Firmware sketch size inside the active OTA/App flash partition.">
+          <div class="flex items-center justify-between text-[10px] text-[#64646c] uppercase tracking-wider">
             <span>App Partition</span>
-            <span id="sysKpiFlashPct" class="text-cyan-400 font-semibold">--</span>
+            <span id="sysKpiFlashPct" class="text-[#ececef]">--</span>
           </div>
-          <div id="sysKpiFlash" class="text-base font-bold text-cyan-400 mt-0.5">--</div>
+          <div id="sysKpiFlash" class="text-sm font-semibold text-[#f59e0b] mt-0.5">--</div>
           <progress id="sysKpiFlashBar" class="sys-meter mt-1.5" value="0" max="100" aria-label="Flash partition usage"></progress>
         </div>
-        <div class="bg-[#12151e] p-2.5 rounded-lg border border-[#1f2433] cursor-help" title="TEA5767HN FM receiver I2C bus status, address, pins, and cumulative error count.">
-          <div class="text-[10px] text-slate-500 uppercase tracking-wider">TEA5767 I2C Bus</div>
-          <div id="sysKpiTea" class="text-base font-bold text-slate-400 mt-0.5">--</div>
-          <div id="sysKpiTeaSub" class="text-[10px] text-slate-400 mt-0.5">--</div>
+        <div class="px-3 py-2 cursor-help" title="TEA5767HN FM receiver I2C bus status, address, pins, and cumulative error count.">
+          <div class="text-[10px] text-[#64646c] uppercase tracking-wider">TEA5767 I2C Bus</div>
+          <div id="sysKpiTea" class="text-sm font-semibold text-[#96969e] mt-0.5">--</div>
+          <div id="sysKpiTeaSub" class="text-[10px] text-[#96969e] mt-0.5">--</div>
         </div>
       </div>
     </section>
 
-    <!-- Detailed Hardware & Runtime Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <!-- 1. Silicon, Clocks, Firmware & MACs -->
-      <section class="panel rounded-lg p-3 flex flex-col">
-        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-          <span class="text-white font-semibold">ESP32 SILICON, SDK &amp; INTERFACES</span>
+    <!-- 2x2 Hardware & Runtime Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+      <section class="panel flex flex-col overflow-hidden">
+        <div class="gw-head mono">
+          <span class="text-[#ececef] font-semibold">ESP32 SILICON, SDK &amp; MACS</span>
           <span id="sysFeaturesBadges" class="flex flex-wrap gap-1"></span>
         </div>
-        <div id="sysChipGrid" class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs mono">
-          <div class="col-span-2 text-slate-500 py-4 text-center">Connect serial to read ESP32 hardware details.</div>
+        <div id="sysChipGrid" class="p-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs mono">
+          <div class="col-span-2 text-[#64646c] py-4 text-center">Connect serial to read ESP32 hardware details.</div>
         </div>
       </section>
 
-      <!-- 2. Memory, Flash Partition & NVS -->
-      <section class="panel rounded-lg p-3 flex flex-col">
-        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-          <span class="text-white font-semibold">MEMORY, FLASH &amp; NVS STORAGE</span>
-          <span id="sysFlashModeBadge" class="text-[10px] text-slate-400">--</span>
+      <section class="panel flex flex-col overflow-hidden">
+        <div class="gw-head mono">
+          <span class="text-[#ececef] font-semibold">MEMORY, FLASH &amp; NVS</span>
+          <span id="sysFlashModeBadge" class="text-[10px] text-[#96969e]">--</span>
         </div>
-        <div id="sysMemGrid" class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs mono">
-          <div class="col-span-2 text-slate-500 py-4 text-center">Waiting for telemetry...</div>
+        <div id="sysMemGrid" class="p-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs mono">
+          <div class="col-span-2 text-[#64646c] py-4 text-center">Waiting for telemetry...</div>
         </div>
       </section>
 
-      <!-- 3. FreeRTOS Tasks & RF Runtime -->
-      <section class="panel rounded-lg p-3 flex flex-col">
-        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-          <span class="text-white font-semibold">FREERTOS TASKS &amp; RF RUNTIME</span>
-          <span id="sysTaskCountBadge" class="text-[10px] text-slate-400">-- tasks</span>
+      <section class="panel flex flex-col overflow-hidden">
+        <div class="gw-head mono">
+          <span class="text-[#ececef] font-semibold">FREERTOS TASKS &amp; RF RUNTIME</span>
+          <span id="sysTaskCountBadge" class="text-[10px] text-[#96969e]">-- tasks</span>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs mono border-collapse">
+          <table class="gw-table w-full text-left text-xs mono border-collapse">
             <thead>
-              <tr class="text-slate-400 border-b border-[#1b1f2b] bg-[#0c0e14]">
-                <th class="py-1.5 px-2 font-semibold">TASK</th>
-                <th class="py-1.5 px-2 font-semibold">CORE / PRIO</th>
-                <th class="py-1.5 px-2 font-semibold">STACK FREE (HWM)</th>
-                <th class="py-1.5 px-2 font-semibold w-28">PEAK USAGE</th>
+              <tr>
+                <th>TASK</th>
+                <th>CORE / PRIO</th>
+                <th>STACK FREE (HWM)</th>
+                <th class="w-28">PEAK USAGE</th>
               </tr>
             </thead>
-            <tbody id="sysTasksBody" class="divide-y divide-[#161a24]">
-              <tr><td colspan="4" class="py-4 text-center text-slate-500">--</td></tr>
+            <tbody id="sysTasksBody">
+              <tr><td colspan="4" class="py-4 text-center text-[#64646c]">--</td></tr>
             </tbody>
           </table>
         </div>
-        <div id="sysRfStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-[#1b1f2b] text-xs mono"></div>
+        <div id="sysRfStrip" class="p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 border-t border-[#28282d] bg-[#111113] text-xs mono"></div>
       </section>
 
-      <!-- 4. TEA5767 Hardware & 5-Byte Register Inspector -->
-      <section class="panel rounded-lg p-3 flex flex-col">
-        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#1b1f2b] text-xs mono">
-          <span class="text-white font-semibold">TEA5767HN HARDWARE &amp; REGISTERS</span>
-          <span id="sysTeaErrBadge" class="text-[10px] text-slate-400">--</span>
+      <section class="panel flex flex-col overflow-hidden">
+        <div class="gw-head mono">
+          <span class="text-[#ececef] font-semibold">TEA5767HN REGISTERS</span>
+          <span id="sysTeaErrBadge" class="text-[10px] text-[#96969e]">--</span>
         </div>
-        <div id="sysTeaDetails" class="flex flex-col gap-2.5 text-xs mono">
-          <div class="text-slate-500 py-4 text-center">Waiting for TEA5767 register shadow...</div>
+        <div id="sysTeaDetails" class="p-3 flex flex-col gap-2 text-xs mono">
+          <div class="text-[#64646c] py-4 text-center">Waiting for TEA5767 register shadow...</div>
         </div>
       </section>
     </div>
   </main>
 
-  <!-- Telemetry Stream Drawer -->
-  <section class="mt-3 panel rounded-lg p-2.5">
-    <div class="flex items-center justify-between text-xs mono">
-      <div class="flex items-center space-x-2 cursor-pointer select-none" id="toggleStreamHeader">
-        <span class="text-slate-400 font-semibold">RAW TELEMETRY</span>
-        <span class="text-[10px] text-slate-500" id="streamStatus">(Toggle)</span>
+  <!-- Collapsible Raw Telemetry Console (collapsed by default) -->
+  <section class="panel overflow-hidden">
+    <div class="flex items-center justify-between px-3 py-1.5 bg-[#111113] text-[11px] mono">
+      <div class="flex items-center gap-2 cursor-pointer select-none" id="toggleStreamHeader">
+        <span class="text-[#96969e] font-semibold">RAW SERIAL LOG</span>
+        <span class="text-[10px] text-[#64646c]" id="streamStatus">(Show)</span>
       </div>
-      <div class="flex items-center space-x-2">
-        <button id="clearStreamBtn" class="text-[11px] text-slate-500 hover:text-slate-300">Clear</button>
-      </div>
+      <button type="button" id="clearStreamBtn" class="text-[10px] text-[#64646c] hover:text-[#ececef]">Clear</button>
     </div>
-    <div id="streamBox" class="mt-2 mono text-[10px] text-slate-400 overflow-y-auto bg-[#040507] p-2 rounded border border-[#181b24] space-y-0.5 h-20 transition-all">
-      <div class="text-slate-600">Waiting for serial telemetry...</div>
+    <div id="streamBox" class="hidden mono text-[10px] text-[#96969e] overflow-y-auto bg-[#09090a] p-2 border-t border-[#28282d] space-y-0.5 h-36">
+      <div class="text-[#64646c]">Waiting for serial telemetry...</div>
     </div>
   </section>
+  </div>
 
   <!-- Global Inspector Modal Overlay -->
-  <div id="inspectorModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm hidden transition-opacity duration-150">
-    <div id="modalBox" class="bg-[#0e121d] border border-cyan-800/80 rounded-xl max-w-lg w-full max-h-[88vh] flex flex-col p-5 shadow-2xl relative text-xs mono">
-      <!-- Modal Header -->
-      <div class="flex items-start justify-between pb-3 mb-3 border-b border-[#1b2336] gap-2">
-        <div class="flex items-center space-x-2.5 overflow-hidden">
-          <span id="modalTypeIcon" class="w-3 h-3 rounded-full bg-cyan-400 shrink-0"></span>
+  <div id="inspectorModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 hidden">
+    <div id="modalBox" class="bg-[#151517] border border-[#3d3d44] rounded-[2px] max-w-lg w-full max-h-[88vh] flex flex-col relative text-xs mono">
+      <div class="flex items-start justify-between px-4 py-3 bg-[#1c1c1f] border-b border-[#28282d] gap-2">
+        <div class="flex items-center gap-2.5 overflow-hidden">
+          <span id="modalTypeIcon" class="w-2.5 h-2.5 rounded-full bg-[#f59e0b] shrink-0"></span>
           <div class="truncate">
-            <div class="flex items-center space-x-2">
-              <h3 id="modalTitle" class="text-sm font-bold text-white tracking-wide truncate">INSPECTOR</h3>
+            <div class="flex items-center gap-2">
+              <h3 id="modalTitle" class="text-sm font-semibold text-[#ececef] tracking-wide truncate">INSPECTOR</h3>
               <span id="modalBadge"></span>
             </div>
-            <div id="modalSubtitle" class="text-[11px] text-slate-400 truncate mt-0.5">--</div>
+            <div id="modalSubtitle" class="text-[11px] text-[#96969e] truncate mt-0.5">--</div>
           </div>
         </div>
-        <button id="modalCloseBtn" class="text-slate-400 hover:text-white p-1 rounded bg-[#141824] hover:bg-[#1b2234] border border-[#232938] transition shrink-0" title="Close (Esc)">
-          ✕
-        </button>
+        <button type="button" id="modalCloseBtn" class="gw-btn shrink-0" title="Close (Esc)">✕</button>
       </div>
-
-      <!-- Modal Body (Dynamic) -->
-      <div id="modalBody" class="space-y-3 overflow-y-auto pr-1 flex-1"></div>
-
-      <!-- Modal Footer -->
-      <div id="modalFooter" class="flex flex-wrap items-center justify-end space-x-2 pt-3 mt-3 border-t border-[#1b2336] gap-2"></div>
+      <div id="modalBody" class="p-4 space-y-3 overflow-y-auto flex-1"></div>
+      <div id="modalFooter" class="flex flex-wrap items-center justify-end gap-2 px-4 py-2.5 bg-[#111113] border-t border-[#28282d]"></div>
     </div>
   </div>
 
@@ -782,11 +803,11 @@
         labels: specLabels,
         datasets: [{
           data: Array(BINS).fill(0),
-          borderColor: '#06b6d4',
-          borderWidth: 1.8,
-          backgroundColor: 'rgba(6, 182, 212, 0.12)',
+          borderColor: '#f59e0b',
+          borderWidth: 1.5,
+          backgroundColor: 'rgba(245, 158, 11, 0.12)',
           fill: true,
-          tension: 0.15,
+          tension: 0.12,
           pointRadius: 0
         }]
       },
@@ -796,14 +817,14 @@
         animation: false,
         scales: {
           x: {
-            grid: { color: 'rgba(255, 255, 255, 0.03)' },
-            ticks: { color: '#64748b', font: { family: 'monospace', size: 10 } }
+            grid: { color: 'rgba(255, 255, 255, 0.04)' },
+            ticks: { color: '#64646c', font: { family: 'monospace', size: 10 } }
           },
           y: {
             min: 0,
             max: 15,
-            grid: { color: 'rgba(255, 255, 255, 0.04)' },
-            ticks: { stepSize: 3, color: '#64748b', font: { family: 'monospace', size: 10 } }
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            ticks: { stepSize: 3, color: '#64646c', font: { family: 'monospace', size: 10 } }
           }
         },
         plugins: { legend: { display: false } }
@@ -826,18 +847,17 @@
             const ch = ctx.dataIndex + 1;
             const val = ctx.raw || 0;
             if (wifiChartMode === "ap") {
-              if (val === 0) return "#10141f";
+              if (val === 0) return "#1c1c1f";
               if (val >= 4) return "#ef4444";
               if (val >= 2) return "#f59e0b";
-              return (ch === 1 || ch === 6 || ch === 11) ? "#06b6d4" : "#10b981";
+              return (ch === 1 || ch === 6 || ch === 11) ? "#22c55e" : "#84cc16";
             } else {
               if (val > 40) return "#ef4444";
               if (val > 15) return "#f59e0b";
-              if (ch === 1 || ch === 6 || ch === 11) return "#06b6d4";
-              return "#10b981";
+              return "#22c55e";
             }
           },
-          borderRadius: 3
+          borderRadius: 1
         }]
       },
       options: {
@@ -847,13 +867,13 @@
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: "#94a3b8", font: { family: "monospace", size: 10 } }
+            ticks: { color: "#96969e", font: { family: "monospace", size: 10 } }
           },
           y: {
             beginAtZero: true,
             suggestedMax: 4,
-            grid: { color: "rgba(255, 255, 255, 0.04)" },
-            ticks: { stepSize: 1, color: "#64748b", font: { family: "monospace", size: 10 } }
+            grid: { color: "rgba(255, 255, 255, 0.05)" },
+            ticks: { stepSize: 1, color: "#64646c", font: { family: "monospace", size: 10 } }
           }
         },
         plugins: {
@@ -913,14 +933,14 @@
     if (btnModeAp && btnModePkts) {
       btnModeAp.addEventListener("click", () => {
         wifiChartMode = "ap";
-        btnModeAp.className = "px-2 py-0.5 rounded text-[11px] font-semibold bg-cyan-600 text-white border border-cyan-500 transition";
-        btnModePkts.className = "px-2 py-0.5 rounded text-[11px] font-semibold bg-[#141720] text-slate-400 hover:text-white border border-[#232938] transition";
+        btnModeAp.className = "gw-btn-active";
+        btnModePkts.className = "gw-btn";
         updateWifiChart();
       });
       btnModePkts.addEventListener("click", () => {
         wifiChartMode = "pkts";
-        btnModePkts.className = "px-2 py-0.5 rounded text-[11px] font-semibold bg-cyan-600 text-white border border-cyan-500 transition";
-        btnModeAp.className = "px-2 py-0.5 rounded text-[11px] font-semibold bg-[#141720] text-slate-400 hover:text-white border border-[#232938] transition";
+        btnModePkts.className = "gw-btn-active";
+        btnModeAp.className = "gw-btn";
         updateWifiChart();
       });
     }
@@ -988,33 +1008,29 @@
     const streamBox = document.getElementById('streamBox');
 
     function resetConnectionUI() {
-      statusDot.className = "w-2.5 h-2.5 rounded-full bg-slate-600";
+      statusDot.className = "w-2 h-2 rounded-full bg-[#52525b]";
       statusLabel.innerText = "DISCONNECTED";
-      statusLabel.className = "text-xs text-slate-400 mono";
+      statusLabel.className = "text-[11px] text-[#96969e] mono";
 
       connectBtn.disabled = false;
-      connectBtn.classList.remove('opacity-40');
       disconnectBtn.disabled = true;
-      disconnectBtn.classList.add('opacity-40');
       wifiLockChannel = 0;
       const lockBadge = document.getElementById('wifiLockBadge');
       if (lockBadge) lockBadge.classList.add('hidden');
       const sysBadge = document.getElementById('badgeSysHealth');
       if (sysBadge) {
         sysBadge.innerText = '--';
-        sysBadge.className = 'text-[10px] bg-slate-800 text-slate-400 border border-slate-700 px-1.5 rounded-full';
+        sysBadge.className = 'gw-tag mono';
       }
     }
 
     function setConnectedUI() {
-      statusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+      statusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
       statusLabel.innerText = "ONLINE";
-      statusLabel.className = "text-xs text-emerald-400 mono font-semibold";
+      statusLabel.className = "text-[11px] text-emerald-400 mono font-semibold";
 
       connectBtn.disabled = true;
-      connectBtn.classList.add('opacity-40');
       disconnectBtn.disabled = false;
-      disconnectBtn.classList.remove('opacity-40');
     }
 
     async function connectSerial() {
@@ -1210,23 +1226,23 @@
       const bugSec = document.getElementById('bugHunterSection');
 
       if (mode === 'bug') {
-        btnBug.className = "px-3 py-1 rounded text-xs font-semibold bg-amber-600 text-white border border-amber-500 transition";
-        btnSweep.className = "px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-slate-400 border border-[#232938] hover:text-white transition";
-        btnTuner.className = "px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-slate-400 border border-[#232938] hover:text-white transition";
+        btnBug.className = "gw-btn-active";
+        btnSweep.className = "gw-btn";
+        btnTuner.className = "gw-btn";
         if (tunerSec) tunerSec.classList.add('hidden');
         if (bugSec) bugSec.classList.remove('hidden');
         sendSerialCommand('BUG_HUNTER');
       } else if (mode === 'tuner') {
-        btnTuner.className = "px-3 py-1 rounded text-xs font-semibold bg-cyan-600 text-white border border-cyan-500 transition";
-        btnSweep.className = "px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-slate-400 border border-[#232938] hover:text-white transition";
-        btnBug.className = "px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-amber-400 border border-[#3d2f14] hover:bg-[#261e0e] transition";
+        btnTuner.className = "gw-btn-active";
+        btnSweep.className = "gw-btn";
+        btnBug.className = "gw-btn";
         if (tunerSec) tunerSec.classList.remove('hidden');
         if (bugSec) bugSec.classList.add('hidden');
         sendSerialCommand(`TUNE ${currentTunerFreq.toFixed(1)}`);
       } else {
-        btnSweep.className = "px-3 py-1 rounded text-xs font-semibold bg-cyan-600 text-white border border-cyan-500 transition";
-        btnTuner.className = "px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-slate-400 border border-[#232938] hover:text-white transition";
-        btnBug.className = "px-3 py-1 rounded text-xs font-semibold bg-[#141720] text-amber-400 border border-[#3d2f14] hover:bg-[#261e0e] transition";
+        btnSweep.className = "gw-btn-active";
+        btnTuner.className = "gw-btn";
+        btnBug.className = "gw-btn";
         if (tunerSec) tunerSec.classList.remove('hidden');
         if (bugSec) bugSec.classList.add('hidden');
         sendSerialCommand('SWEEP');
@@ -1340,7 +1356,7 @@
         const muteBtn = document.getElementById('tunerMuteBtn');
         if (muteBtn) {
           muteBtn.innerText = isTunerMuted ? "UNMUTE" : "MUTE";
-          muteBtn.className = isTunerMuted ? "flex-1 py-1 bg-rose-950 text-rose-300 border border-rose-800 rounded text-center text-[11px] font-bold" : "flex-1 py-1 bg-[#141720] hover:bg-[#1e2330] text-slate-300 border border-[#232938] rounded text-center text-[11px]";
+          muteBtn.className = isTunerMuted ? "gw-btn-danger col-span-1 text-center" : "gw-btn col-span-1 text-center";
         }
       }
 
@@ -2739,23 +2755,19 @@
     }
 
     document.getElementById('toggleStreamHeader').addEventListener('click', () => {
-      if (streamBox.classList.contains('h-20')) {
-        streamBox.classList.remove('h-20');
-        streamBox.classList.add('h-44');
-      } else {
-        streamBox.classList.remove('h-44');
-        streamBox.classList.add('h-20');
-      }
+      const hidden = streamBox.classList.toggle('hidden');
+      const st = document.getElementById('streamStatus');
+      if (st) st.innerText = hidden ? '(Show)' : '(Hide)';
     });
 
     document.getElementById('pauseWaterfallBtn').addEventListener('click', function() {
       waterfallPaused = !waterfallPaused;
       this.innerText = waterfallPaused ? 'Resume' : 'Pause';
-      this.classList.toggle('text-amber-400');
+      this.className = waterfallPaused ? 'gw-btn-active' : 'gw-btn';
     });
 
     document.getElementById('clearWaterfallBtn').addEventListener('click', () => {
-      wfCtx.fillStyle = '#040507';
+      wfCtx.fillStyle = '#09090a';
       wfCtx.fillRect(0, 0, wfCanvas.width, wfCanvas.height);
     });
 
@@ -2798,9 +2810,7 @@
       for (const [id, on] of pairs) {
         const el = document.getElementById(id);
         if (!el) continue;
-        el.className = on
-          ? "flex-1 py-0.5 rounded border bg-cyan-950/70 text-cyan-300 border-cyan-800 transition"
-          : "flex-1 py-0.5 rounded border bg-[#141720] text-slate-500 border-[#232938] transition";
+        el.className = on ? "gw-btn-active text-center" : "gw-btn text-center opacity-50";
       }
       sendSerialCommand(`FM_DSP ${fmDspState.sm ? 1 : 0} ${fmDspState.hcc ? 1 : 0} ${fmDspState.snc ? 1 : 0}`);
     }
@@ -2989,10 +2999,10 @@
       if (sysBadge) {
         sysBadge.innerText = formatBytes(m.heap_free || 0);
         sysBadge.className = heapUsedPct >= 85
-          ? 'text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-1.5 rounded-full'
+          ? 'gw-tag mono text-rose-400 border-rose-800/70'
           : (heapUsedPct >= 70
-              ? 'text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 rounded-full'
-              : 'text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 rounded-full');
+              ? 'gw-tag mono text-amber-400 border-amber-800/70'
+              : 'gw-tag mono text-emerald-400');
       }
 
       const flashUsedPct = f.part_size > 0 ? Math.round(((f.sketch || 0) / f.part_size) * 100) : 0;
@@ -3000,7 +3010,7 @@
       document.getElementById('sysKpiFlashPct').innerText = `${flashUsedPct}%`;
       const flashBar = document.getElementById('sysKpiFlashBar');
       flashBar.value = flashUsedPct;
-      flashBar.style.setProperty('--meter-fill', flashUsedPct >= 90 ? '#fb7185' : '#22d3ee');
+      flashBar.style.setProperty('--meter-fill', flashUsedPct >= 90 ? '#ef4444' : '#f59e0b');
 
       const teaKpiEl = document.getElementById('sysKpiTea');
       const teaAddrHex = t.addr ? `0x${t.addr.toString(16).toUpperCase().padStart(2, '0')}` : '--';
