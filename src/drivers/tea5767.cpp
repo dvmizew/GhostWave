@@ -8,8 +8,12 @@
 
 TEA5767Driver::TEA5767Driver(TwoWire &wire, uint8_t i2cAddr)
     : m_wire(wire), m_i2cAddr(i2cAddr), m_lastError(0),
+      m_initialized(false), m_online(false), m_txErrors(0), m_rxErrors(0),
+      m_busRecoveries(0), m_hasTx(false), m_hasRx(false),
       m_currentFreq(GHOSTWAVE_FM_FREQ_START), m_isMuted(false), m_isMono(false),
       m_softMute(true), m_hcc(true), m_snc(true), m_sweepCursor(0) {
+    memset(m_lastTx, 0, sizeof(m_lastTx));
+    memset(m_lastRx, 0, sizeof(m_lastRx));
     memset(m_bandRssi, 0, sizeof(m_bandRssi));
     memset(m_bandIf, 0, sizeof(m_bandIf));
     memset(m_bandStereo, 0, sizeof(m_bandStereo));
@@ -35,6 +39,7 @@ static void recoverI2cBus(int sdaPin, int sclPin) {
 
 bool TEA5767Driver::init() {
     recoverI2cBus(TEA_SDA_PIN, TEA_SCL_PIN);
+    m_busRecoveries++;
     pinMode(TEA_SDA_PIN, INPUT_PULLUP);
     pinMode(TEA_SCL_PIN, INPUT_PULLUP);
     m_wire.begin(TEA_SDA_PIN, TEA_SCL_PIN, I2C_STANDARD_CLOCK);
@@ -42,7 +47,27 @@ bool TEA5767Driver::init() {
 
     m_wire.beginTransmission(m_i2cAddr);
     m_lastError = m_wire.endTransmission();
-    return (m_lastError == 0);
+    m_initialized = true;
+    m_online = (m_lastError == 0);
+    if (m_lastError != 0) m_txErrors++;
+    return m_online;
+}
+
+void TEA5767Driver::getDiagnostics(TeaDiagInfo &out) const {
+    out.i2cAddr = m_i2cAddr;
+    out.sdaPin = TEA_SDA_PIN;
+    out.sclPin = TEA_SCL_PIN;
+    out.clockHz = I2C_STANDARD_CLOCK;
+    out.initialized = m_initialized;
+    out.online = m_online;
+    out.lastError = m_lastError;
+    out.txErrors = m_txErrors;
+    out.rxErrors = m_rxErrors;
+    out.busRecoveries = m_busRecoveries;
+    out.hasTx = m_hasTx;
+    out.hasRx = m_hasRx;
+    memcpy(out.lastTx, m_lastTx, sizeof(out.lastTx));
+    memcpy(out.lastRx, m_lastRx, sizeof(out.lastRx));
 }
 
 bool TEA5767Driver::tune(float freqMHz, bool mute, bool mono,
@@ -68,7 +93,11 @@ bool TEA5767Driver::tune(float freqMHz, bool mute, bool mono,
     m_wire.beginTransmission(m_i2cAddr);
     m_wire.write(txBuf, sizeof(txBuf));
     m_lastError = m_wire.endTransmission();
-    return (m_lastError == 0);
+    memcpy(m_lastTx, txBuf, sizeof(m_lastTx));
+    m_hasTx = true;
+    m_online = (m_lastError == 0);
+    if (m_lastError != 0) m_txErrors++;
+    return m_online;
 }
 
 void TEA5767Driver::setMute(bool mute) {
@@ -88,6 +117,8 @@ FmReading TEA5767Driver::readCurrentStatus() {
     uint8_t readCount = m_wire.requestFrom(static_cast<uint8_t>(m_i2cAddr), static_cast<uint8_t>(5));
     if (readCount != 5) {
         m_lastError = 5;
+        m_online = false;
+        m_rxErrors++;
         return r;
     }
 
@@ -95,6 +126,10 @@ FmReading TEA5767Driver::readCurrentStatus() {
     for (size_t i = 0; i < 5; i++) {
         rxBuf[i] = static_cast<uint8_t>(m_wire.read());
     }
+    m_lastError = 0;
+    m_online = true;
+    memcpy(m_lastRx, rxBuf, sizeof(m_lastRx));
+    m_hasRx = true;
 
     r.ready = (rxBuf[0] & 0x80) != 0;
     r.bandLimit = (rxBuf[0] & 0x40) != 0;
@@ -118,7 +153,12 @@ bool TEA5767Driver::seek(bool seekUp, float &outFoundFreq) {
 
     m_wire.beginTransmission(m_i2cAddr);
     m_wire.write(txBuf, sizeof(txBuf));
-    if (m_wire.endTransmission() != 0) {
+    m_lastError = m_wire.endTransmission();
+    memcpy(m_lastTx, txBuf, sizeof(m_lastTx));
+    m_hasTx = true;
+    if (m_lastError != 0) {
+        m_online = false;
+        m_txErrors++;
         return false;
     }
 
@@ -126,10 +166,16 @@ bool TEA5767Driver::seek(bool seekUp, float &outFoundFreq) {
     while (millis() - startMs < 600) {
         delay(20);
         uint8_t count = m_wire.requestFrom(static_cast<uint8_t>(m_i2cAddr), static_cast<uint8_t>(5));
-        if (count != 5) continue;
+        if (count != 5) {
+            m_rxErrors++;
+            continue;
+        }
 
         uint8_t rx[5];
         for (int i = 0; i < 5; i++) rx[i] = m_wire.read();
+        memcpy(m_lastRx, rx, sizeof(m_lastRx));
+        m_hasRx = true;
+        m_online = true;
 
         bool ready = (rx[0] & 0x80) != 0;
         bool bandLimit = (rx[0] & 0x40) != 0;
@@ -170,7 +216,11 @@ FmReading TEA5767Driver::readReading(float freqMHz, bool highSide, uint32_t sett
     m_wire.write(txBuf, sizeof(txBuf));
     uint8_t err = m_wire.endTransmission();
     m_lastError = err;
+    memcpy(m_lastTx, txBuf, sizeof(m_lastTx));
+    m_hasTx = true;
     if (err != 0) {
+        m_online = false;
+        m_txErrors++;
         return r; // Bus communication error / NACK
     }
 
@@ -180,6 +230,8 @@ FmReading TEA5767Driver::readReading(float freqMHz, bool highSide, uint32_t sett
     uint8_t readCount = m_wire.requestFrom(static_cast<uint8_t>(m_i2cAddr), static_cast<uint8_t>(5));
     if (readCount != 5) {
         m_lastError = 5; // Read error
+        m_online = false;
+        m_rxErrors++;
         return r;
     }
 
@@ -187,6 +239,9 @@ FmReading TEA5767Driver::readReading(float freqMHz, bool highSide, uint32_t sett
     for (size_t i = 0; i < 5; i++) {
         rxBuf[i] = static_cast<uint8_t>(m_wire.read());
     }
+    m_online = true;
+    memcpy(m_lastRx, rxBuf, sizeof(m_lastRx));
+    m_hasRx = true;
 
     // Byte 1 (rxBuf[0]): bit 7 = RF (Ready Flag), bit 6 = BLF (Band Limit Flag)
     r.ready = (rxBuf[0] & 0x80) != 0;

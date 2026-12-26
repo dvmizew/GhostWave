@@ -4,6 +4,17 @@
  */
 
 #include "telemetry/telemetry.h"
+#include <Arduino.h>
+#include <esp_app_desc.h>
+#include <esp_chip_info.h>
+#include <esp_efuse.h>
+#include <esp_heap_caps.h>
+#include <esp_mac.h>
+#include <esp_ota_ops.h>
+#include <esp_system.h>
+#include <esp_timer.h>
+#include <esp_wifi.h>
+#include <nvs.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -307,6 +318,255 @@ size_t Telemetry::formatJson(const SpectrumSnapshot &snapshot, char *outBuffer, 
 
 size_t Telemetry::streamJson(Print &output, const SpectrumSnapshot &snapshot) {
     size_t len = formatJson(snapshot, s_json_buffer, sizeof(s_json_buffer));
+    if (len > 0) {
+        output.write(reinterpret_cast<const uint8_t *>(s_json_buffer), len);
+    }
+    return len;
+}
+
+static const char *getResetReasonStr(esp_reset_reason_t r) {
+    switch (r) {
+        case ESP_RST_POWERON:   return "POWERON";
+        case ESP_RST_EXT:       return "EXT";
+        case ESP_RST_SW:        return "SW";
+        case ESP_RST_PANIC:     return "PANIC";
+        case ESP_RST_INT_WDT:   return "INT_WDT";
+        case ESP_RST_TASK_WDT:  return "TASK_WDT";
+        case ESP_RST_WDT:       return "WDT";
+        case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+        case ESP_RST_BROWNOUT:  return "BROWNOUT";
+        case ESP_RST_SDIO:      return "SDIO";
+        case ESP_RST_USB:       return "USB";
+        case ESP_RST_JTAG:      return "JTAG";
+        case ESP_RST_EFUSE:     return "EFUSE";
+        case ESP_RST_PWR_GLITCH:return "PWR_GLITCH";
+        case ESP_RST_CPU_LOCKUP:return "CPU_LOCKUP";
+        case ESP_RST_UNKNOWN:
+        default:                return "UNKNOWN";
+    }
+}
+
+static const char *getFlashModeStr(FlashMode_t m) {
+    switch (m) {
+        case FM_QIO:       return "QIO";
+        case FM_QOUT:      return "QOUT";
+        case FM_DIO:       return "DIO";
+        case FM_DOUT:      return "DOUT";
+        case FM_FAST_READ: return "FAST_READ";
+        case FM_SLOW_READ: return "SLOW_READ";
+        default:           return "UNKNOWN";
+    }
+}
+
+static const char *getOpModeStr(uint8_t mode) {
+    switch (mode) {
+        case OP_MODE_TUNER:      return "tuner";
+        case OP_MODE_BUG_HUNTER: return "bug_hunter";
+        case OP_MODE_SWEEP:
+        default:                 return "sweep";
+    }
+}
+
+static void formatMacStr(const uint8_t mac[6], char out[18]) {
+    snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
+size_t Telemetry::formatSystemJson(const SystemDiagContext &ctx, char *outBuffer, size_t maxLen) {
+    if (outBuffer == nullptr || maxLen < 256) {
+        return 0;
+    }
+
+    // Cache slow / immutable hardware & partition metadata once (ESP.getSketchSize verifies flash)
+    static bool     s_cached = false;
+    static char     s_model[32] = "";
+    static uint16_t s_rev = 0;
+    static uint8_t  s_cores = 0;
+    static uint32_t s_features = 0;
+    static uint32_t s_pkgVer = 0;
+    static char     s_macSta[18] = "--";
+    static char     s_macAp[18]  = "--";
+    static char     s_macBt[18]  = "--";
+    static char     s_macEth[18] = "--";
+    static uint32_t s_flashSize = 0;
+    static uint32_t s_flashSpeed = 0;
+    static uint32_t s_flashFreqMhz = 0;
+    static const char *s_flashMode = "UNKNOWN";
+    static uint32_t s_sketchSize = 0;
+    static char     s_partLabel[17] = "--";
+    static uint32_t s_partAddr = 0;
+    static uint32_t s_partSize = 0;
+    static bool     s_partEnc = false;
+    static char     s_elfSha[17] = "";
+    static char     s_buildDate[24] = "";
+    static char     s_buildTime[16] = "";
+    static const char *s_idfVer = "";
+    static const char *s_coreVer = "";
+    static const char *s_resetReason = "UNKNOWN";
+    static uint32_t s_heapTotal = 0;
+    static uint32_t s_psramTotal = 0;
+
+    if (!s_cached) {
+        esp_chip_info_t ci = {};
+        esp_chip_info(&ci);
+        sanitizeJsonStr(ESP.getChipModel(), s_model, sizeof(s_model));
+        s_rev = ESP.getChipRevision();
+        s_cores = ci.cores;
+        s_features = ci.features;
+        s_pkgVer = esp_efuse_get_pkg_ver();
+
+        uint8_t mac[6];
+        if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK)    formatMacStr(mac, s_macSta);
+        if (esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP) == ESP_OK) formatMacStr(mac, s_macAp);
+        if (esp_read_mac(mac, ESP_MAC_BT) == ESP_OK)          formatMacStr(mac, s_macBt);
+        if (esp_read_mac(mac, ESP_MAC_ETH) == ESP_OK)         formatMacStr(mac, s_macEth);
+
+        s_flashSize = ESP.getFlashChipSize();
+        s_flashSpeed = ESP.getFlashChipSpeed();
+        s_flashFreqMhz = ESP.getFlashFrequencyMHz();
+        s_flashMode = getFlashModeStr(ESP.getFlashChipMode());
+        s_sketchSize = ESP.getSketchSize();
+
+        const esp_partition_t *part = esp_ota_get_running_partition();
+        if (part != nullptr) {
+            sanitizeJsonStr(part->label, s_partLabel, sizeof(s_partLabel));
+            s_partAddr = part->address;
+            s_partSize = part->size;
+            s_partEnc = part->encrypted;
+        }
+
+        const esp_app_desc_t *desc = esp_app_get_description();
+        if (desc != nullptr) {
+            snprintf(s_elfSha, sizeof(s_elfSha), "%02x%02x%02x%02x%02x%02x%02x%02x",
+                     desc->app_elf_sha256[0], desc->app_elf_sha256[1],
+                     desc->app_elf_sha256[2], desc->app_elf_sha256[3],
+                     desc->app_elf_sha256[4], desc->app_elf_sha256[5],
+                     desc->app_elf_sha256[6], desc->app_elf_sha256[7]);
+        }
+        sanitizeJsonStr(__DATE__, s_buildDate, sizeof(s_buildDate));
+        sanitizeJsonStr(__TIME__, s_buildTime, sizeof(s_buildTime));
+
+        s_idfVer = ESP.getSdkVersion();
+        s_coreVer = ESP.getCoreVersion();
+        s_resetReason = getResetReasonStr(esp_reset_reason());
+        s_heapTotal = ESP.getHeapSize();
+        s_psramTotal = ESP.getPsramSize();
+        s_cached = true;
+    }
+
+    // Dynamic metrics (fast, non-blocking, zero heap allocation)
+    const uint64_t uptimeMs = static_cast<uint64_t>(esp_timer_get_time() / 1000LL);
+    const uint32_t cpuMhz   = ESP.getCpuFreqMHz();
+    const uint32_t xtalMhz  = getXtalFrequencyMhz();
+    const uint32_t apbHz    = getApbFrequency();
+
+    const uint32_t heapFree   = ESP.getFreeHeap();
+    const uint32_t heapMin    = ESP.getMinFreeHeap();
+    const uint32_t heapMaxBlk = ESP.getMaxAllocHeap();
+    const uint32_t dramFree   = static_cast<uint32_t>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    const uint32_t dramMaxBlk = static_cast<uint32_t>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    const uint32_t psramFree  = ESP.getFreePsram();
+
+    nvs_stats_t nvs = {};
+    const bool nvsOk = (nvs_get_stats(nullptr, &nvs) == ESP_OK);
+
+    const uint32_t taskCount = static_cast<uint32_t>(uxTaskGetNumberOfTasks());
+    const uint32_t rfHwm    = (ctx.rfTask != nullptr) ? static_cast<uint32_t>(uxTaskGetStackHighWaterMark(ctx.rfTask)) : 0U;
+    const uint32_t telemHwm = (ctx.telemTask != nullptr) ? static_cast<uint32_t>(uxTaskGetStackHighWaterMark(ctx.telemTask)) : 0U;
+    const uint32_t loopHwm  = (ctx.loopTask != nullptr) ? static_cast<uint32_t>(uxTaskGetStackHighWaterMark(ctx.loopTask)) : 0U;
+#ifdef CONFIG_ARDUINO_LOOP_STACK_SIZE
+    const uint32_t loopTotal = CONFIG_ARDUINO_LOOP_STACK_SIZE;
+#else
+    const uint32_t loopTotal = 8192U;
+#endif
+
+    int8_t txPwrQ = 0;
+    const bool hasTxPwr = (esp_wifi_get_max_tx_power(&txPwrQ) == ESP_OK);
+    uint8_t wifiCh = 0;
+    wifi_second_chan_t wifiSec = WIFI_SECOND_CHAN_NONE;
+    const bool hasWifiCh = (esp_wifi_get_channel(&wifiCh, &wifiSec) == ESP_OK);
+    char wifiCc[4] = {0};
+    const bool hasWifiCc = (esp_wifi_get_country_code(wifiCc) == ESP_OK);
+    char cleanWifiCc[4] = "--";
+    if (hasWifiCc && wifiCc[0] != '\0') {
+        sanitizeJsonStr(wifiCc, cleanWifiCc, sizeof(cleanWifiCc));
+    }
+
+    const uint32_t partFree = (s_partSize > s_sketchSize) ? (s_partSize - s_sketchSize) : 0U;
+
+    char txHex[11] = "";
+    char rxHex[11] = "";
+    if (ctx.tea.hasTx) {
+        snprintf(txHex, sizeof(txHex), "%02x%02x%02x%02x%02x",
+                 ctx.tea.lastTx[0], ctx.tea.lastTx[1], ctx.tea.lastTx[2], ctx.tea.lastTx[3], ctx.tea.lastTx[4]);
+    }
+    if (ctx.tea.hasRx) {
+        snprintf(rxHex, sizeof(rxHex), "%02x%02x%02x%02x%02x",
+                 ctx.tea.lastRx[0], ctx.tea.lastRx[1], ctx.tea.lastRx[2], ctx.tea.lastRx[3], ctx.tea.lastRx[4]);
+    }
+
+    int written = snprintf(outBuffer, maxLen,
+        "{\"node\":\"ghostwave\",\"mode\":\"sys\",\"uptime_ms\":%llu,"
+        "\"chip\":{\"model\":\"%s\",\"rev_maj\":%u,\"rev_min\":%u,\"cores\":%u,\"pkg\":%lu,\"features\":%lu,"
+        "\"cpu_mhz\":%lu,\"xtal_mhz\":%lu,\"apb_hz\":%lu,\"reset\":\"%s\","
+        "\"idf\":\"%s\",\"core\":\"%s\",\"sha\":\"%s\",\"build\":\"%s %s\","
+        "\"mac_sta\":\"%s\",\"mac_ap\":\"%s\",\"mac_bt\":\"%s\",\"mac_eth\":\"%s\"},"
+        "\"mem\":{\"heap_tot\":%lu,\"heap_free\":%lu,\"heap_min\":%lu,\"heap_max\":%lu,"
+        "\"dram_free\":%lu,\"dram_max\":%lu,\"psram_tot\":%lu,\"psram_free\":%lu},"
+        "\"flash\":{\"size\":%lu,\"speed\":%lu,\"freq_mhz\":%lu,\"mode\":\"%s\","
+        "\"sketch\":%lu,\"part_label\":\"%s\",\"part_addr\":%lu,\"part_size\":%lu,\"part_free\":%lu,\"part_enc\":%s,"
+        "\"nvs_ok\":%s,\"nvs_used\":%u,\"nvs_free\":%u,\"nvs_tot\":%u,\"nvs_ns\":%u},"
+        "\"rtos\":{\"tasks\":%lu,\"stacks\":["
+        "{\"name\":\"GW_RF_Scanner\",\"core\":%u,\"prio\":%u,\"tot\":%u,\"hwm\":%lu},"
+        "{\"name\":\"GW_Telem\",\"core\":%u,\"prio\":%u,\"tot\":%u,\"hwm\":%lu},"
+        "{\"name\":\"loopTask\",\"core\":1,\"prio\":1,\"tot\":%lu,\"hwm\":%lu}]},"
+        "\"rf\":{\"op\":\"%s\",\"fm_scan\":%s,\"wifi_lock\":%u,\"wifi_ch\":%u,\"wifi_tx_qdbm\":%d,\"wifi_cc\":\"%s\","
+        "\"baud\":%lu,\"buf\":%u},"
+        "\"tea\":{\"addr\":%u,\"sda\":%u,\"scl\":%u,\"clk\":%lu,\"init\":%s,\"online\":%s,\"err\":%u,"
+        "\"tx_err\":%u,\"rx_err\":%u,\"recov\":%u,\"tx\":\"%s\",\"rx\":\"%s\"}}\n",
+        static_cast<unsigned long long>(uptimeMs),
+        s_model, static_cast<unsigned>(s_rev / 100U), static_cast<unsigned>(s_rev % 100U),
+        static_cast<unsigned>(s_cores), static_cast<unsigned long>(s_pkgVer), static_cast<unsigned long>(s_features),
+        static_cast<unsigned long>(cpuMhz), static_cast<unsigned long>(xtalMhz), static_cast<unsigned long>(apbHz),
+        s_resetReason, s_idfVer, s_coreVer, s_elfSha, s_buildDate, s_buildTime,
+        s_macSta, s_macAp, s_macBt, s_macEth,
+        static_cast<unsigned long>(s_heapTotal), static_cast<unsigned long>(heapFree),
+        static_cast<unsigned long>(heapMin), static_cast<unsigned long>(heapMaxBlk),
+        static_cast<unsigned long>(dramFree), static_cast<unsigned long>(dramMaxBlk),
+        static_cast<unsigned long>(s_psramTotal), static_cast<unsigned long>(psramFree),
+        static_cast<unsigned long>(s_flashSize), static_cast<unsigned long>(s_flashSpeed),
+        static_cast<unsigned long>(s_flashFreqMhz), s_flashMode,
+        static_cast<unsigned long>(s_sketchSize), s_partLabel,
+        static_cast<unsigned long>(s_partAddr), static_cast<unsigned long>(s_partSize),
+        static_cast<unsigned long>(partFree), s_partEnc ? "true" : "false",
+        nvsOk ? "true" : "false",
+        static_cast<unsigned>(nvs.used_entries), static_cast<unsigned>(nvs.free_entries),
+        static_cast<unsigned>(nvs.total_entries), static_cast<unsigned>(nvs.namespace_count),
+        static_cast<unsigned long>(taskCount),
+        static_cast<unsigned>(RF_TASK_CORE), static_cast<unsigned>(RF_TASK_PRIORITY),
+        static_cast<unsigned>(RF_TASK_STACK_SIZE), static_cast<unsigned long>(rfHwm),
+        static_cast<unsigned>(TELEMETRY_TASK_CORE), static_cast<unsigned>(TELEMETRY_TASK_PRIORITY),
+        static_cast<unsigned>(TELEMETRY_TASK_STACK_SIZE), static_cast<unsigned long>(telemHwm),
+        static_cast<unsigned long>(loopTotal), static_cast<unsigned long>(loopHwm),
+        getOpModeStr(ctx.opMode), ctx.fmEnabled ? "true" : "false",
+        static_cast<unsigned>(ctx.wifiLockCh),
+        hasWifiCh ? static_cast<unsigned>(wifiCh) : 0U,
+        hasTxPwr ? static_cast<int>(txPwrQ) : -1,
+        cleanWifiCc,
+        static_cast<unsigned long>(SERIAL_BAUD_RATE), static_cast<unsigned>(TELEMETRY_BUFFER_SIZE),
+        static_cast<unsigned>(ctx.tea.i2cAddr), static_cast<unsigned>(ctx.tea.sdaPin),
+        static_cast<unsigned>(ctx.tea.sclPin), static_cast<unsigned long>(ctx.tea.clockHz),
+        ctx.tea.initialized ? "true" : "false", ctx.tea.online ? "true" : "false",
+        static_cast<unsigned>(ctx.tea.lastError),
+        static_cast<unsigned>(ctx.tea.txErrors), static_cast<unsigned>(ctx.tea.rxErrors),
+        static_cast<unsigned>(ctx.tea.busRecoveries),
+        txHex, rxHex);
+
+    return (written > 0 && static_cast<size_t>(written) < maxLen) ? static_cast<size_t>(written) : 0;
+}
+
+size_t Telemetry::streamSystemJson(Print &output, const SystemDiagContext &ctx) {
+    size_t len = formatSystemJson(ctx, s_json_buffer, sizeof(s_json_buffer));
     if (len > 0) {
         output.write(reinterpret_cast<const uint8_t *>(s_json_buffer), len);
     }

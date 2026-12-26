@@ -7,26 +7,50 @@
 static SemaphoreHandle_t s_snapshot_mutex = nullptr;
 static SpectrumSnapshot  s_shared_snapshot = {};
 static TaskHandle_t      s_telemetry_task_handle = nullptr;
+static TaskHandle_t      s_loop_task_handle = nullptr;
+static volatile bool     s_sys_info_requested = false;
 
 static void Task_Telemetry(void *param) {
     (void)param;
     static SpectrumSnapshot localSnapshot;
+    uint16_t lastSentSeq = 0;
+    bool hasSentSnapshot = false;
 
     while (true) {
-        // Blocks indefinitely until Core 1 signals fresh telemetry
+        // Blocks indefinitely until Core 1 signals fresh telemetry or a SYS_INFO request
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-        if (xSemaphoreTake(s_snapshot_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-            memcpy(&localSnapshot, &s_shared_snapshot, sizeof(SpectrumSnapshot));
-            xSemaphoreGive(s_snapshot_mutex);
+        if (s_sys_info_requested) {
+            s_sys_info_requested = false;
+            SystemDiagContext sys = {};
+            sys.rfTask = rf_scanner_get_task_handle();
+            sys.telemTask = s_telemetry_task_handle;
+            sys.loopTask = s_loop_task_handle;
+            sys.opMode = static_cast<uint8_t>(rf_scanner_get_mode());
+            sys.fmEnabled = rf_scanner_is_fm_enabled();
+            sys.wifiLockCh = rf_scanner_get_wifi_lock();
+            rf_scanner_get_tea_diag(sys.tea);
+            Telemetry::streamSystemJson(Serial, sys);
+        }
 
-            Telemetry::streamJson(Serial, localSnapshot);
+        if (xSemaphoreTake(s_snapshot_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+            if (!hasSentSnapshot || s_shared_snapshot.seq != lastSentSeq) {
+                memcpy(&localSnapshot, &s_shared_snapshot, sizeof(SpectrumSnapshot));
+                lastSentSeq = localSnapshot.seq;
+                hasSentSnapshot = true;
+                xSemaphoreGive(s_snapshot_mutex);
+
+                Telemetry::streamJson(Serial, localSnapshot);
+            } else {
+                xSemaphoreGive(s_snapshot_mutex);
+            }
         }
     }
 }
 
 void setup() {
     Serial.begin(SERIAL_BAUD_RATE);
+    s_loop_task_handle = xTaskGetCurrentTaskHandle();
 
     s_snapshot_mutex = xSemaphoreCreateMutex();
     if (s_snapshot_mutex == nullptr) {
@@ -90,6 +114,11 @@ static void handleSerialCommand(const char *cmd) {
         }
     } else if (strcmp(cmd, "WIFI_UNLOCK") == 0) {
         rf_scanner_set_wifi_lock(0);
+    } else if (strcmp(cmd, "SYS_INFO") == 0) {
+        s_sys_info_requested = true;
+        if (s_telemetry_task_handle != nullptr) {
+            xTaskNotifyGive(s_telemetry_task_handle);
+        }
     }
 }
 
