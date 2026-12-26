@@ -245,6 +245,10 @@
           <span>BLE</span>
           <span id="badgeBleCount" class="gw-tag mono">0</span>
         </button>
+        <button type="button" role="tab" aria-selected="false" id="tabBtnSignals" class="tab-btn flex items-center gap-1.5">
+          <span>Signals</span>
+          <span id="badgeSignalsCount" class="gw-tag mono">0</span>
+        </button>
         <button type="button" role="tab" aria-selected="false" id="tabBtnSystem" class="tab-btn flex items-center gap-1.5">
           <span>System</span>
           <span id="badgeSysHealth" class="gw-tag mono">--</span>
@@ -275,10 +279,13 @@
       <div class="gw-head mono">
         <div class="flex items-center gap-2">
           <span class="text-[#ececef] font-semibold">FM PANADAPTER</span>
-          <span class="text-[#64646c]">87.5–108.0 MHz · 103 BINS · TEA5767</span>
+          <span id="fmBandSubtitle" class="text-[#64646c]">87.5–108.0 MHz · 103 BINS · TEA5767</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <span id="fmI2cBadge" class="hidden px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70">I2C NACK</span>
+          <button type="button" id="fmBandEuBtn" class="gw-btn-active" title="Standard EU/US FM broadcast band (87.5–108.0 MHz)">EU</button>
+          <button type="button" id="fmBandExtBtn" class="gw-btn" title="Extended band (76.0–108.0 MHz: Japan FM, OIRT, wireless mics)">76–108</button>
+          <span class="text-[#28282d]">|</span>
           <span class="text-[#64646c]">PEAK</span>
           <span id="fmPeakBadge" class="gw-tag text-[#fbbf24] border-[#3d3d44]">-- MHz [--]</span>
           <button type="button" id="fmClearChBtn" class="hidden gw-btn text-emerald-400 border-emerald-800/70" title="Cleanest unused FM frequency (lowest signal + lowest ±200 kHz neighbors). Click to tune.">
@@ -297,7 +304,7 @@
       <div class="relative w-full border-t border-[#28282d] bg-[#09090a]">
         <canvas id="waterfallCanvas" height="150" class="waterfall-canvas w-full block"></canvas>
       </div>
-      <div class="flex justify-between text-[10px] mono text-[#64646c] px-2.5 py-1 bg-[#111113] border-t border-[#28282d]">
+      <div id="fmAxisLabels" class="flex justify-between text-[10px] mono text-[#64646c] px-2.5 py-1 bg-[#111113] border-t border-[#28282d]">
         <span>87.5 MHz</span>
         <span>92.6 MHz</span>
         <span>97.8 MHz</span>
@@ -339,7 +346,7 @@
           <!-- Slider & Step Controls (5 cols) -->
           <div class="md:col-span-5 p-3 flex flex-col justify-center gap-2">
             <div class="flex justify-between text-[10px] mono text-[#64646c]">
-              <span>87.5 MHz</span>
+              <span id="tunerSliderMinLbl">87.5 MHz</span>
               <span id="tunerSliderVal" class="text-[#ececef] font-semibold">87.5 MHz</span>
               <span>108.0 MHz</span>
             </div>
@@ -604,7 +611,90 @@
     </section>
   </main>
 
-  <!-- Tab 4: System & Hardware Diagnostics -->
+  <!-- Tab 4: Signals (Drone Remote ID, 802.11 P2P & Session Tools) -->
+  <main id="tabContentSignals" role="tabpanel" aria-labelledby="tabBtnSignals" class="flex-1 flex flex-col gap-2.5 hidden">
+    <!-- Session Record / Replay & Wardrive Export Bar -->
+    <section class="panel overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[#ececef] font-semibold">CAPTURE &amp; EXPORT TOOLS</span>
+          <span id="recStatusBadge" class="gw-tag">IDLE</span>
+          <span id="gpsStatusBadge" class="gw-tag">GPS: OFF</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="recSessionBtn" class="gw-btn" title="Record live serial NDJSON frames to download as .jsonl">● Record</button>
+          <input type="file" id="replayFileInput" accept=".jsonl,.txt,.log" class="hidden">
+          <button type="button" id="replayBtn" class="gw-btn" title="Load a recorded .jsonl capture and replay offline">Replay .jsonl</button>
+          <button type="button" id="replayStopBtn" class="hidden gw-btn-danger">Stop Replay</button>
+          <span class="text-[#28282d]">|</span>
+          <button type="button" id="gpsToggleBtn" class="gw-btn" title="Enable browser Geolocation API for WiGLE / GeoJSON coordinates">Enable GPS</button>
+          <button type="button" id="exportWigleBtn" class="gw-btn" title="Export discovered Wi-Fi APs + BLE devices in WiGLE v1.6 CSV format">Export WiGLE CSV</button>
+          <button type="button" id="exportGeoBtn" class="gw-btn" title="Export discovered Wi-Fi APs + BLE + Drones as GeoJSON">Export GeoJSON</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Drone Remote ID (ASTM F3411 / OpenDroneID) -->
+    <section class="panel flex flex-col overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">DRONE REMOTE ID (ASTM F3411)</span>
+          <span id="dronesCountLbl" class="text-[#64646c]">0 drones · Wi-Fi Beacon / NAN / BLE 0xFFFA</span>
+        </div>
+        <button type="button" id="clearDronesBtn" class="gw-btn">Clear</button>
+      </div>
+      <div class="overflow-x-auto max-h-[300px]">
+        <table class="gw-table w-full text-left text-xs mono border-collapse">
+          <thead>
+            <tr>
+              <th>UAS ID / TYPE</th>
+              <th>TRANSPORT</th>
+              <th>MAC / CH</th>
+              <th>STATUS</th>
+              <th>DRONE GPS (ALT · SPD)</th>
+              <th>PILOT GPS</th>
+              <th>RSSI</th>
+              <th>LAST SEEN</th>
+            </tr>
+          </thead>
+          <tbody id="dronesTableBody">
+            <tr><td colspan="8" class="py-6 text-center text-[#64646c]">No OpenDroneID broadcasts detected yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 802.11 P2P & Vendor Protocols (ESP-NOW, Apple AWDL, Wi-Fi Direct, Miracast WFD) -->
+    <section class="panel flex-1 flex flex-col overflow-hidden">
+      <div class="gw-head mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ececef] font-semibold">802.11 P2P &amp; VENDOR PROTOCOLS</span>
+          <span id="protosCountLbl" class="text-[#64646c]">0 emitters · ESP-NOW · Apple AWDL · Wi-Fi Direct · Miracast WFD</span>
+        </div>
+        <button type="button" id="clearProtosBtn" class="gw-btn">Clear</button>
+      </div>
+      <div class="overflow-x-auto flex-1 max-h-[360px]">
+        <table class="gw-table w-full text-left text-xs mono border-collapse">
+          <thead>
+            <tr>
+              <th>PROTOCOL</th>
+              <th>SOURCE MAC</th>
+              <th>VENDOR (OUI)</th>
+              <th>CH</th>
+              <th>RSSI</th>
+              <th>PACKETS</th>
+              <th>LAST SEEN</th>
+            </tr>
+          </thead>
+          <tbody id="protosTableBody">
+            <tr><td colspan="7" class="py-6 text-center text-[#64646c]">No ESP-NOW, AWDL, P2P, or Miracast frames captured yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Tab 5: System & Hardware Diagnostics -->
   <main id="tabContentSystem" role="tabpanel" aria-labelledby="tabBtnSystem" class="flex-1 flex flex-col gap-2.5 hidden">
     <!-- Top Hairline Telemetry Strip -->
     <section class="panel overflow-hidden">
@@ -744,16 +834,20 @@
 
   <!-- JavaScript -->
   <script>
-    const BINS = 103;
+    let BINS = 103;
     const CHANNELS = 13;
-    const FREQ_START = 87.5;
-    const FREQ_SPAN = 20.5;
+    let FREQ_START = 87.5;
+    let FREQ_SPAN = 20.5;
+    let activeFmBand = 'eu';
+    let pendingFmBand = null;
+    let pendingFmBandUntil = 0;
 
     // Navigation Tabs
     const tabs = {
       radio: { btn: document.getElementById('tabBtnRadio'), content: document.getElementById('tabContentRadio') },
       wifi: { btn: document.getElementById('tabBtnWifi'), content: document.getElementById('tabContentWifi') },
       ble: { btn: document.getElementById('tabBtnBle'), content: document.getElementById('tabContentBle') },
+      signals: { btn: document.getElementById('tabBtnSignals'), content: document.getElementById('tabContentSignals') },
       system: { btn: document.getElementById('tabBtnSystem'), content: document.getElementById('tabContentSystem') }
     };
 
@@ -779,23 +873,72 @@
         resizeWf();
       } else if (tabKey === 'wifi') {
         wifiChart.resize();
+      } else if (tabKey === 'signals') {
+        renderSignalsTab();
       }
     }
 
     tabs.radio.btn.addEventListener('click', () => setActiveTab('radio'));
     tabs.wifi.btn.addEventListener('click', () => setActiveTab('wifi'));
     tabs.ble.btn.addEventListener('click', () => setActiveTab('ble'));
+    tabs.signals.btn.addEventListener('click', () => setActiveTab('signals'));
     tabs.system.btn.addEventListener('click', () => setActiveTab('system'));
     document.getElementById('refreshSysBtn').addEventListener('click', () => {
       if (port) sendSerialCommand('SYS_INFO');
     });
 
+    function buildSpecLabels(bins, fStart, fSpan) {
+      const step = Math.max(1, Math.round(bins / 6));
+      return Array.from({ length: bins }, (_, i) => {
+        const f = fStart + (i * (fSpan / (bins - 1)));
+        return (i % step === 0 || i === bins - 1) ? f.toFixed(1) : "";
+      });
+    }
+
+    function applyFmBandUI(band, sendCmd = false) {
+      const next = (band === 'ext') ? 'ext' : 'eu';
+      if (next !== activeFmBand) {
+        activeFmBand = next;
+        BINS = (next === 'ext') ? 161 : 103;
+        FREQ_START = (next === 'ext') ? 76.0 : 87.5;
+        FREQ_SPAN = (next === 'ext') ? 32.0 : 20.5;
+
+        spectrumChart.data.labels = buildSpecLabels(BINS, FREQ_START, FREQ_SPAN);
+        spectrumChart.data.datasets[0].data = Array(BINS).fill(0);
+        spectrumChart.update('none');
+
+        const sub = document.getElementById('fmBandSubtitle');
+        if (sub) sub.innerText = `${FREQ_START.toFixed(1)}–108.0 MHz · ${BINS} BINS · TEA5767`;
+        const axis = document.getElementById('fmAxisLabels');
+        if (axis) {
+          axis.innerHTML = [0, 0.25, 0.5, 0.75, 1].map(p => `<span>${(FREQ_START + FREQ_SPAN * p).toFixed(1)} MHz</span>`).join('');
+        }
+        const slider = document.getElementById('tunerSlider');
+        const input = document.getElementById('tunerDirectInput');
+        const minLbl = document.getElementById('tunerSliderMinLbl');
+        if (slider) slider.min = FREQ_START.toFixed(1);
+        if (input) input.min = FREQ_START.toFixed(1);
+        if (minLbl) minLbl.innerText = `${FREQ_START.toFixed(1)} MHz`;
+      }
+      const euBtn = document.getElementById('fmBandEuBtn');
+      const extBtn = document.getElementById('fmBandExtBtn');
+      if (euBtn && extBtn) {
+        euBtn.className = (activeFmBand === 'eu') ? 'gw-btn-active' : 'gw-btn';
+        extBtn.className = (activeFmBand === 'ext') ? 'gw-btn-active' : 'gw-btn';
+      }
+      if (sendCmd && port) {
+        pendingFmBand = activeFmBand;
+        pendingFmBandUntil = Date.now() + 2500;
+        sendSerialCommand(activeFmBand === 'ext' ? 'FM_BAND EXT' : 'FM_BAND EU');
+      }
+    }
+
+    document.getElementById('fmBandEuBtn').addEventListener('click', () => applyFmBandUI('eu', true));
+    document.getElementById('fmBandExtBtn').addEventListener('click', () => applyFmBandUI('ext', true));
+
     // 1. FM Spectrum Line Chart
     const specCtx = document.getElementById('spectrumChart').getContext('2d');
-    const specLabels = Array.from({ length: BINS }, (_, i) => {
-      const f = FREQ_START + (i * (FREQ_SPAN / (BINS - 1)));
-      return (i % 16 === 0 || i === BINS - 1) ? f.toFixed(1) : "";
-    });
+    const specLabels = buildSpecLabels(BINS, FREQ_START, FREQ_SPAN);
 
     const spectrumChart = new Chart(specCtx, {
       type: 'line',
@@ -987,7 +1130,16 @@
     const discoveredBles = new Map();
     const discoveredClients = new Map();
     const discoveredProbes = new Map();
+    const discoveredDrones = new Map();
+    const discoveredProtos = new Map();
     let wifiLockChannel = 0;
+
+    // Session Record / Replay & Browser GPS
+    let isRecording = false;
+    let recordedFrames = [];
+    let replayTimer = null;
+    let gpsWatchId = null;
+    let lastGpsFix = null;
 
     // Web Serial
     let port = null;
@@ -1209,7 +1361,7 @@
     };
 
     function setTunerFrequency(freq) {
-      currentTunerFreq = Math.max(87.5, Math.min(108.0, Math.round(freq * 10) / 10));
+      currentTunerFreq = Math.max(FREQ_START, Math.min(108.0, Math.round(freq * 10) / 10));
       const str = currentTunerFreq.toFixed(1);
       document.getElementById('tunerDisplayFreq').innerText = str;
       document.getElementById('tunerSlider').value = str;
@@ -1417,8 +1569,13 @@
     });
 
     // Telemetry Parser
-    function parseRecord(line) {
+    function parseRecord(line, fromReplay = false) {
       try {
+        if (isRecording && !fromReplay) {
+          recordedFrames.push({ ts: Date.now(), line });
+          const recBadge = document.getElementById('recStatusBadge');
+          if (recBadge) recBadge.innerText = `REC · ${recordedFrames.length} frames`;
+        }
         const d = JSON.parse(line);
 
         if (d.mode === 'sys') {
@@ -1437,6 +1594,15 @@
           updateBugHunterUI(d);
           appendStreamLog(line);
           return;
+        }
+
+        if (d.fm_band === 'ext' || d.fm_band === 'eu') {
+          if (pendingFmBand) {
+            if (d.fm_band === pendingFmBand || Date.now() > pendingFmBandUntil) {
+              pendingFmBand = null;
+            }
+          }
+          if (!pendingFmBand && d.fm_band !== activeFmBand) applyFmBandUI(d.fm_band, false);
         }
 
         // Frame rate calculation
@@ -1581,7 +1747,8 @@
                 maxTxPower: (ap.txp !== undefined && ap.txp > 0) ? ap.txp : (old ? old.maxTxPower : 0),
                 wpsModel: (ap.wps && ap.wps.length > 0) ? ap.wps : (old ? old.wpsModel : ""),
                 seenCount: (old ? old.seenCount : 0) + 1,
-                lastSeen: Date.now()
+                lastSeen: Date.now(),
+                gps: lastGpsFix || (old ? old.gps : null)
               });
             }
           }
@@ -1673,11 +1840,54 @@
               serviceUuid: mergedSvc,
               appearance: (b.app && b.app > 0) ? b.app : (old ? old.appearance : 0),
               seenCount: (old ? old.seenCount : 0) + 1,
-              lastSeen: Date.now()
+              lastSeen: Date.now(),
+              gps: lastGpsFix || (old ? old.gps : null)
             });
           }
           renderBleTable();
         }
+
+        // 4. OpenDroneID Drones & 802.11 P2P Protocols
+        let sigChanged = false;
+        if (Array.isArray(d.drones) && d.drones.length > 0) {
+          for (const dr of d.drones) {
+            if (!dr.mac) continue;
+            const old = discoveredDrones.get(dr.mac);
+            discoveredDrones.set(dr.mac, {
+              mac: dr.mac,
+              id: dr.id || (old ? old.id : ''),
+              ua: (dr.ua !== undefined && dr.ua > 0) ? dr.ua : (old ? old.ua : 0),
+              tr: dr.tr || (old ? old.tr : 'WiFi'),
+              rssi: dr.rssi,
+              ch: dr.ch || (old ? old.ch : 0),
+              lat: (dr.lat || dr.lon) ? dr.lat / 1e7 : (old ? old.lat : null),
+              lon: (dr.lat || dr.lon) ? dr.lon / 1e7 : (old ? old.lon : null),
+              alt: (dr.alt !== undefined && dr.alt > -1000) ? dr.alt : (old ? old.alt : null),
+              spd: (dr.spd !== undefined && dr.spd < 65535) ? (dr.spd / 100) : (old ? old.spd : null),
+              olat: (dr.olat || dr.olon) ? dr.olat / 1e7 : (old ? old.olat : null),
+              olon: (dr.olat || dr.olon) ? dr.olon / 1e7 : (old ? old.olon : null),
+              st: (dr.st !== undefined) ? dr.st : (old ? old.st : 0),
+              lastSeen: Date.now()
+            });
+            sigChanged = true;
+          }
+        }
+        if (Array.isArray(d.protos) && d.protos.length > 0) {
+          for (const pr of d.protos) {
+            if (!pr.mac || !pr.p) continue;
+            const key = `${pr.p}|${pr.mac}`;
+            discoveredProtos.set(key, {
+              mac: pr.mac,
+              proto: pr.p,
+              ch: pr.ch || 0,
+              rssi: pr.rssi,
+              pkts: pr.pkts || 1,
+              lastSeen: Date.now()
+            });
+            sigChanged = true;
+          }
+        }
+        if (sigChanged) renderSignalsTab();
 
         appendStreamLog(line);
 
@@ -2922,6 +3132,20 @@
         }
       }
       if (probesPruned) renderWifiProbes();
+      let signalsPruned = false;
+      for (const [key, dr] of discoveredDrones.entries()) {
+        if (now - dr.lastSeen > WIFI_CLIENT_TTL_MS) {
+          discoveredDrones.delete(key);
+          signalsPruned = true;
+        }
+      }
+      for (const [key, pr] of discoveredProtos.entries()) {
+        if (now - pr.lastSeen > WIFI_AP_TTL_MS) {
+          discoveredProtos.delete(key);
+          signalsPruned = true;
+        }
+      }
+      if (signalsPruned) renderSignalsTab();
       if (activeInspectedBssid && !discoveredAps.has(activeInspectedBssid)) {
         closeInspectorModal();
       }
@@ -3185,6 +3409,256 @@
         </div>`;
     }
 
+    const ODID_UA_TYPES = [
+      'Unknown', 'Aeroplane', 'Multirotor', 'Gyroplane', 'Hybrid Lift', 'Ornithopter',
+      'Glider', 'Kite', 'Free Balloon', 'Captive Balloon', 'Airship', 'Parachute',
+      'Rocket', 'Tethered', 'Ground Obstacle', 'Other'
+    ];
+    const ODID_STATUS = ['Undeclared', 'Ground', 'Airborne', 'Emergency', 'RID Failure'];
+
+    function renderSignalsTab() {
+      const total = discoveredDrones.size + discoveredProtos.size;
+      const badge = document.getElementById('badgeSignalsCount');
+      if (badge) badge.innerText = total;
+
+      const dLbl = document.getElementById('dronesCountLbl');
+      if (dLbl) dLbl.innerText = `${discoveredDrones.size} drones · Wi-Fi Beacon / NAN / BLE 0xFFFA`;
+      const dBody = document.getElementById('dronesTableBody');
+      if (dBody) {
+        if (discoveredDrones.size === 0) {
+          dBody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-[#64646c]">No OpenDroneID broadcasts detected yet.</td></tr>';
+        } else {
+          const sorted = Array.from(discoveredDrones.values()).sort((a, b) => b.rssi - a.rssi);
+          dBody.innerHTML = sorted.map(dr => {
+            const ago = Math.round((Date.now() - dr.lastSeen) / 1000);
+            const uaName = ODID_UA_TYPES[dr.ua] || `Type ${dr.ua}`;
+            const stName = ODID_STATUS[dr.st] || 'Undeclared';
+            const stCls = dr.st === 3 ? 'text-rose-400 font-semibold' : (dr.st === 2 ? 'text-amber-400' : 'text-[#96969e]');
+            const gpsStr = (dr.lat !== null && dr.lon !== null)
+              ? `<a href="https://www.openstreetmap.org/?mlat=${dr.lat.toFixed(6)}&mlon=${dr.lon.toFixed(6)}#map=16/${dr.lat.toFixed(6)}/${dr.lon.toFixed(6)}" target="_blank" rel="noopener" class="text-[#f59e0b] hover:underline">${dr.lat.toFixed(5)}, ${dr.lon.toFixed(5)}</a>`
+              : '--';
+            const altSpd = [dr.alt !== null ? `${dr.alt}m` : '', dr.spd !== null ? `${dr.spd.toFixed(1)} m/s` : ''].filter(Boolean).join(' · ');
+            const pilotStr = (dr.olat !== null && dr.olon !== null)
+              ? `<a href="https://www.openstreetmap.org/?mlat=${dr.olat.toFixed(6)}&mlon=${dr.olon.toFixed(6)}#map=16/${dr.olat.toFixed(6)}/${dr.olon.toFixed(6)}" target="_blank" rel="noopener" class="text-emerald-400 hover:underline">${dr.olat.toFixed(5)}, ${dr.olon.toFixed(5)}</a>`
+              : '--';
+            return `<tr>
+              <td class="font-semibold text-[#ececef]">${escapeHtml(dr.id || 'Unnamed UAS')} <span class="text-[10px] text-[#64646c] font-normal">(${escapeHtml(uaName)})</span></td>
+              <td><span class="gw-tag">${escapeHtml(dr.tr)}</span></td>
+              <td class="text-[#96969e] select-all">${escapeHtml(dr.mac)}${dr.ch ? ` · Ch ${dr.ch}` : ''}</td>
+              <td class="${stCls}">${stName}</td>
+              <td>${gpsStr}${altSpd ? `<div class="text-[10px] text-[#64646c]">${altSpd}</div>` : ''}</td>
+              <td>${pilotStr}</td>
+              <td class="text-[#ececef]">${dr.rssi} dBm</td>
+              <td class="text-[#64646c]">${ago === 0 ? 'now' : ago + 's'}</td>
+            </tr>`;
+          }).join('');
+        }
+      }
+
+      const pLbl = document.getElementById('protosCountLbl');
+      if (pLbl) pLbl.innerText = `${discoveredProtos.size} emitters · ESP-NOW · Apple AWDL · Wi-Fi Direct · Miracast WFD`;
+      const pBody = document.getElementById('protosTableBody');
+      if (pBody) {
+        if (discoveredProtos.size === 0) {
+          pBody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-[#64646c]">No ESP-NOW, AWDL, P2P, or Miracast frames captured yet.</td></tr>';
+        } else {
+          const sorted = Array.from(discoveredProtos.values()).sort((a, b) => b.rssi - a.rssi);
+          pBody.innerHTML = sorted.map(pr => {
+            const ago = Math.round((Date.now() - pr.lastSeen) / 1000);
+            const v = lookupMacVendor(pr.mac, 0);
+            const pCls = pr.proto === 'ESP-NOW' ? 'text-[#fbbf24] border-[#f59e0b]/40' : (pr.proto === 'AWDL' ? 'text-emerald-400 border-emerald-800/60' : 'text-[#ececef]');
+            return `<tr>
+              <td><span class="gw-tag font-semibold ${pCls}">${escapeHtml(pr.proto)}</span></td>
+              <td class="text-[#ececef] select-all">${escapeHtml(pr.mac)}</td>
+              <td class="text-[#96969e]">${escapeHtml(v.label)}</td>
+              <td class="text-[#96969e]">Ch ${pr.ch}</td>
+              <td class="text-[#ececef]">${pr.rssi} dBm</td>
+              <td class="text-[#96969e]">${pr.pkts}</td>
+              <td class="text-[#64646c]">${ago === 0 ? 'now' : ago + 's'}</td>
+            </tr>`;
+          }).join('');
+        }
+      }
+    }
+
+    function downloadTextFile(filename, text, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById('clearDronesBtn').addEventListener('click', () => {
+      discoveredDrones.clear();
+      renderSignalsTab();
+    });
+    document.getElementById('clearProtosBtn').addEventListener('click', () => {
+      discoveredProtos.clear();
+      renderSignalsTab();
+    });
+
+    // Record / Stop & Download .jsonl
+    document.getElementById('recSessionBtn').addEventListener('click', () => {
+      const btn = document.getElementById('recSessionBtn');
+      const badge = document.getElementById('recStatusBadge');
+      if (!isRecording) {
+        recordedFrames = [];
+        isRecording = true;
+        btn.className = 'gw-btn-danger';
+        btn.innerText = '■ Stop & Save';
+        if (badge) badge.innerText = 'REC · 0 frames';
+      } else {
+        isRecording = false;
+        btn.className = 'gw-btn';
+        btn.innerText = '● Record';
+        if (recordedFrames.length > 0) {
+          const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          const content = recordedFrames.map(f => JSON.stringify(f)).join('\n') + '\n';
+          downloadTextFile(`ghostwave-${ts}.jsonl`, content, 'application/x-ndjson');
+          if (badge) badge.innerText = `SAVED ${recordedFrames.length}`;
+        } else if (badge) {
+          badge.innerText = 'IDLE';
+        }
+      }
+    });
+
+    // Offline .jsonl Replay
+    function stopReplay() {
+      if (replayTimer) { clearTimeout(replayTimer); replayTimer = null; }
+      const stopBtn = document.getElementById('replayStopBtn');
+      const badge = document.getElementById('recStatusBadge');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      if (badge && !isRecording) badge.innerText = 'IDLE';
+    }
+    document.getElementById('replayBtn').addEventListener('click', () => document.getElementById('replayFileInput').click());
+    document.getElementById('replayStopBtn').addEventListener('click', stopReplay);
+    document.getElementById('replayFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      stopReplay();
+      const lines = (await file.text()).split(/\r?\n/).filter(Boolean);
+      const frames = [];
+      for (const raw of lines) {
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && typeof obj.line === 'string') frames.push({ ts: Number(obj.ts) || 0, line: obj.line });
+          else if (obj && obj.node) frames.push({ ts: 0, line: raw });
+        } catch (_) {}
+      }
+      if (frames.length === 0) return;
+      const stopBtn = document.getElementById('replayStopBtn');
+      const badge = document.getElementById('recStatusBadge');
+      if (stopBtn) stopBtn.classList.remove('hidden');
+      let idx = 0;
+      const step = () => {
+        if (idx >= frames.length) { stopReplay(); return; }
+        parseRecord(frames[idx].line, true);
+        if (badge) badge.innerText = `REPLAY ${idx + 1}/${frames.length}`;
+        let delay = 250;
+        if (idx + 1 < frames.length && frames[idx].ts && frames[idx + 1].ts) {
+          delay = Math.max(50, Math.min(1500, frames[idx + 1].ts - frames[idx].ts));
+        }
+        idx++;
+        replayTimer = setTimeout(step, delay);
+      };
+      step();
+    });
+
+    // Browser Geolocation for WiGLE / GeoJSON
+    document.getElementById('gpsToggleBtn').addEventListener('click', () => {
+      const btn = document.getElementById('gpsToggleBtn');
+      const badge = document.getElementById('gpsStatusBadge');
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+        lastGpsFix = null;
+        btn.className = 'gw-btn';
+        btn.innerText = 'Enable GPS';
+        if (badge) badge.innerText = 'GPS: OFF';
+        return;
+      }
+      if (!('geolocation' in navigator)) {
+        if (badge) badge.innerText = 'GPS: N/A';
+        return;
+      }
+      btn.className = 'gw-btn-active';
+      btn.innerText = 'Disable GPS';
+      if (badge) badge.innerText = 'GPS: FIXING...';
+      gpsWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          lastGpsFix = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            alt: pos.coords.altitude || 0,
+            acc: pos.coords.accuracy || 0
+          };
+          if (badge) badge.innerText = `GPS: ${lastGpsFix.lat.toFixed(4)}, ${lastGpsFix.lon.toFixed(4)}`;
+        },
+        () => { if (badge) badge.innerText = 'GPS: DENIED'; },
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    });
+
+    // WiGLE v1.6 CSV Export (Wi-Fi APs + BLE Devices)
+    document.getElementById('exportWigleBtn').addEventListener('click', () => {
+      const csvEsc = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+      const rows = [
+        'WigleWifi-1.6,appRelease=GhostWave,model=ESP32,release=1.0,device=GhostWave,display=WebSerial,board=esp32dev,brand=Espressif',
+        'MAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type'
+      ];
+      for (const ap of discoveredAps.values()) {
+        const g = ap.gps || lastGpsFix || { lat: 0, lon: 0, alt: 0, acc: 0 };
+        const freq = 2412 + ((ap.ch || 1) - 1) * 5;
+        const ts = new Date(ap.lastSeen).toISOString().replace('T', ' ').slice(0, 19);
+        const authTag = `[${ap.auth || 'OPEN'}]${(ap.caps & 0x08) ? '[WPS]' : ''}`;
+        rows.push([ap.bssid, csvEsc(ap.ssid || ''), authTag, ts, ap.ch || 0, freq, ap.rssi, g.lat.toFixed(6), g.lon.toFixed(6), g.alt.toFixed(1), g.acc.toFixed(1), '', '', 'WIFI'].join(','));
+      }
+      for (const b of discoveredBles.values()) {
+        const g = b.gps || lastGpsFix || { lat: 0, lon: 0, alt: 0, acc: 0 };
+        const ts = new Date(b.lastSeen).toISOString().replace('T', ' ').slice(0, 19);
+        const cidHex = (b.companyId !== null && b.companyId !== undefined) ? `0x${b.companyId.toString(16).toUpperCase().padStart(4, '0')}` : '';
+        rows.push([b.addr, csvEsc(b.name || ''), '[LE]', ts, 0, 2402, b.rssi, g.lat.toFixed(6), g.lon.toFixed(6), g.alt.toFixed(1), g.acc.toFixed(1), '', cidHex, 'BLE'].join(','));
+      }
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      downloadTextFile(`ghostwave-wigle-${stamp}.csv`, rows.join('\n') + '\n', 'text/csv;charset=utf-8');
+    });
+
+    // GeoJSON Export (Wi-Fi APs + BLE + OpenDroneID Drones)
+    document.getElementById('exportGeoBtn').addEventListener('click', () => {
+      const features = [];
+      for (const ap of discoveredAps.values()) {
+        const g = ap.gps || lastGpsFix || { lat: 0, lon: 0 };
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [g.lon, g.lat] },
+          properties: { kind: 'wifi_ap', ssid: ap.ssid, bssid: ap.bssid, ch: ap.ch, rssi: ap.rssi, auth: ap.auth, wifi: ap.wifiStd, mlo: ap.mlo }
+        });
+      }
+      for (const b of discoveredBles.values()) {
+        const g = b.gps || lastGpsFix || { lat: 0, lon: 0 };
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [g.lon, g.lat] },
+          properties: { kind: 'ble', name: b.name, addr: b.addr, rssi: b.rssi, companyId: b.companyId, serviceUuid: b.serviceUuid }
+        });
+      }
+      for (const dr of discoveredDrones.values()) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [dr.lon || 0, dr.lat || 0] },
+          properties: { kind: 'drone_rid', uasId: dr.id, mac: dr.mac, transport: dr.tr, rssi: dr.rssi, altM: dr.alt, speedMs: dr.spd }
+        });
+      }
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      downloadTextFile(`ghostwave-${stamp}.geojson`, JSON.stringify({ type: 'FeatureCollection', features }, null, 2), 'application/geo+json');
+    });
+
     // Auto-refresh tables every 2 seconds
     setInterval(() => {
       const { wifiPruned, blePruned } = pruneStaleDevices();
@@ -3197,6 +3671,9 @@
       }
       if (discoveredBles.size > 0 && !blePruned && !tabs.ble.content.classList.contains('hidden')) {
         renderBleTable();
+      }
+      if ((discoveredDrones.size > 0 || discoveredProtos.size > 0) && !tabs.signals.content.classList.contains('hidden')) {
+        renderSignalsTab();
       }
       if (port && keepRunning && activeTab === 'system') {
         sendSerialCommand('SYS_INFO');

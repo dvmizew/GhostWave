@@ -78,7 +78,9 @@ void setup() {
 static void handleSerialCommand(const char *cmd) {
     if (strncmp(cmd, "TUNE ", 5) == 0) {
         float f = atof(cmd + 5);
-        if (f >= GHOSTWAVE_FM_FREQ_START && f <= (GHOSTWAVE_FM_FREQ_START + GHOSTWAVE_FM_FREQ_SPAN)) {
+        float minF = (rf_scanner_get_fm_band() == FM_BAND_EXT) ? GHOSTWAVE_FM_EXT_START : GHOSTWAVE_FM_FREQ_START;
+        float maxF = GHOSTWAVE_FM_FREQ_START + GHOSTWAVE_FM_FREQ_SPAN;
+        if (f >= minF && f <= maxF) {
             rf_scanner_tune(f);
         }
     } else if (strcmp(cmd, "SWEEP") == 0) {
@@ -96,6 +98,9 @@ static void handleSerialCommand(const char *cmd) {
         rf_scanner_set_dsp(sm, hcc, snc);
     } else if (strncmp(cmd, "FM_SCAN ", 8) == 0) {
         rf_scanner_set_fm_enabled(cmd[8] == '1');
+    } else if (strncmp(cmd, "FM_BAND ", 8) == 0) {
+        bool ext = (strncmp(cmd + 8, "EXT", 3) == 0 || cmd[8] == '1');
+        rf_scanner_set_fm_band(ext ? FM_BAND_EXT : FM_BAND_EU);
     } else if (strcmp(cmd, "SEEK_UP") == 0) {
         rf_scanner_seek(true);
     } else if (strcmp(cmd, "SEEK_DOWN") == 0) {

@@ -21,7 +21,9 @@ public:
                               WifiProbeRecord *outProbes, uint8_t &outProbeCount,
                               uint16_t &outDeauthCount, uint8_t &outDeauthChannel,
                               uint32_t dwellMs = WIFI_CHANNEL_DWELL_MS,
-                              uint8_t lockChannel = 0);
+                              uint8_t lockChannel = 0,
+                              DroneRecord *outDrones = nullptr, uint8_t *outDroneCount = nullptr,
+                              WifiProtoRecord *outProtos = nullptr, uint8_t *outProtoCount = nullptr);
 
 private:
     static void promiscuousCallback(void *buf, wifi_promiscuous_pkt_type_t type);

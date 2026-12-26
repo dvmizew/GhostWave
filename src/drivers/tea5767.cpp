@@ -11,7 +11,7 @@ TEA5767Driver::TEA5767Driver(TwoWire &wire, uint8_t i2cAddr)
       m_initialized(false), m_online(false), m_txErrors(0), m_rxErrors(0),
       m_busRecoveries(0), m_hasTx(false), m_hasRx(false),
       m_currentFreq(GHOSTWAVE_FM_FREQ_START), m_isMuted(false), m_isMono(false),
-      m_softMute(true), m_hcc(true), m_snc(true), m_sweepCursor(0) {
+      m_softMute(true), m_hcc(true), m_snc(true), m_fmBand(FM_BAND_EU), m_sweepCursor(0) {
     memset(m_lastTx, 0, sizeof(m_lastTx));
     memset(m_lastRx, 0, sizeof(m_lastRx));
     memset(m_bandRssi, 0, sizeof(m_bandRssi));
@@ -112,6 +112,17 @@ void TEA5767Driver::setDsp(bool softMute, bool hcc, bool snc) {
     tune(m_currentFreq, m_isMuted, m_isMono, softMute, hcc, snc);
 }
 
+void TEA5767Driver::setBand(uint8_t band) {
+    uint8_t next = (band == FM_BAND_EXT) ? FM_BAND_EXT : FM_BAND_EU;
+    if (next != m_fmBand) {
+        m_fmBand = next;
+        m_sweepCursor = 0;
+        memset(m_bandRssi, 0, sizeof(m_bandRssi));
+        memset(m_bandIf, 0, sizeof(m_bandIf));
+        memset(m_bandStereo, 0, sizeof(m_bandStereo));
+    }
+}
+
 FmReading TEA5767Driver::readCurrentStatus() {
     FmReading r = {};
     uint8_t readCount = m_wire.requestFrom(static_cast<uint8_t>(m_i2cAddr), static_cast<uint8_t>(5));
@@ -183,7 +194,9 @@ bool TEA5767Driver::seek(bool seekUp, float &outFoundFreq) {
         if (ready || bandLimit) {
             uint16_t foundPll = ((rx[0] & 0x3F) << 8) | rx[1];
             float foundFreq = (static_cast<float>(foundPll) * 32768.0f / 4.0f - 225000.0f) / 1000000.0f;
-            if (foundFreq >= GHOSTWAVE_FM_FREQ_START && foundFreq <= (GHOSTWAVE_FM_FREQ_START + GHOSTWAVE_FM_FREQ_SPAN)) {
+            float fStart = getFreqStart();
+            float fSpan  = getFreqSpan();
+            if (foundFreq >= fStart && foundFreq <= (fStart + fSpan)) {
                 outFoundFreq = foundFreq;
             } else {
                 outFoundFreq = m_currentFreq;
@@ -268,17 +281,21 @@ void TEA5767Driver::sweep(uint8_t *outRssi, FmStationRecord *outStations,
         return;
     }
 
+    const uint8_t binCount = getBinCount();
+    const float fStart = getFreqStart();
+    const float fSpan  = getFreqSpan();
+
     // Progressive chunked sweep: 16 bins x 30ms (~480ms/cycle) gives full TEA5767 PLL + 27ms IF/ADC settle
     constexpr uint8_t kBinsPerCycle = 16;
     for (uint8_t step = 0; step < kBinsPerCycle; step++) {
         uint8_t i = m_sweepCursor;
-        m_sweepCursor = (m_sweepCursor + 1) % GHOSTWAVE_FM_BINS;
+        m_sweepCursor = static_cast<uint8_t>((m_sweepCursor + 1U) % binCount);
 
-        float freq = GHOSTWAVE_FM_FREQ_START +
-            (static_cast<float>(i) * (GHOSTWAVE_FM_FREQ_SPAN / static_cast<float>(GHOSTWAVE_FM_BINS - 1)));
+        float freq = fStart +
+            (static_cast<float>(i) * (fSpan / static_cast<float>(binCount - 1U)));
         FmReading r = readReading(freq, true, TEA5767_SETTLE_DELAY_US);
         if (m_lastError != 0) {
-            memset(outRssi, 0, GHOSTWAVE_FM_BINS);
+            memset(outRssi, 0, binCount);
             if (outStationCount != nullptr) {
                 *outStationCount = 0;
             }
@@ -293,10 +310,10 @@ void TEA5767Driver::sweep(uint8_t *outRssi, FmStationRecord *outStations,
         }
     }
 
-    memcpy(outRssi, m_bandRssi, GHOSTWAVE_FM_BINS);
+    memcpy(outRssi, m_bandRssi, binCount);
 
     uint8_t minLev = 15;
-    for (int i = 0; i < GHOSTWAVE_FM_BINS; i++) {
+    for (int i = 0; i < binCount; i++) {
         if (m_bandRssi[i] > 0 && m_bandRssi[i] < minLev) {
             minLev = m_bandRssi[i];
         }
@@ -308,14 +325,14 @@ void TEA5767Driver::sweep(uint8_t *outRssi, FmStationRecord *outStations,
         uint8_t count = 0;
         uint8_t threshold = (minLev + 2 > FM_STATION_MIN_LEVEL) ? static_cast<uint8_t>(minLev + 2) : FM_STATION_MIN_LEVEL;
 
-        for (int i = 0; i < GHOSTWAVE_FM_BINS && count < maxStations; i++) {
+        for (int i = 0; i < binCount && count < maxStations; i++) {
             uint8_t lev = m_bandRssi[i];
             if (lev < threshold) {
                 continue;
             }
 
             uint8_t left  = (i > 0) ? m_bandRssi[i - 1] : 0;
-            uint8_t right = (i < GHOSTWAVE_FM_BINS - 1) ? m_bandRssi[i + 1] : 0;
+            uint8_t right = (i < binCount - 1) ? m_bandRssi[i + 1] : 0;
             bool isLocalPeak = (lev >= left && lev >= right) && (lev > left || lev > right);
             if (!isLocalPeak) {
                 continue;
@@ -327,8 +344,8 @@ void TEA5767Driver::sweep(uint8_t *outRssi, FmStationRecord *outStations,
                 continue;
             }
 
-            float freq = GHOSTWAVE_FM_FREQ_START +
-                (static_cast<float>(i) * (GHOSTWAVE_FM_FREQ_SPAN / static_cast<float>(GHOSTWAVE_FM_BINS - 1)));
+            float freq = fStart +
+                (static_cast<float>(i) * (fSpan / static_cast<float>(binCount - 1U)));
             float snappedFreq = static_cast<float>(static_cast<int>(freq * 10.0f + 0.5f)) / 10.0f;
 
             outStations[count].freqMHz = snappedFreq;

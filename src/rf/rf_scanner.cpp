@@ -30,6 +30,8 @@ static volatile bool         s_req_soft_mute  = true;
 static volatile bool         s_req_hcc        = true;
 static volatile bool         s_req_snc        = true;
 static volatile bool         s_fm_enabled     = true;
+static volatile uint8_t      s_fm_band        = FM_BAND_EU;
+static volatile bool         s_fm_band_pending = false;
 
 void rf_scanner_set_mode(SystemOpMode mode) {
     s_current_mode = mode;
@@ -60,6 +62,15 @@ void rf_scanner_set_dsp(bool softMute, bool hcc, bool snc) {
 
 void rf_scanner_set_fm_enabled(bool enabled) {
     s_fm_enabled = enabled;
+}
+
+void rf_scanner_set_fm_band(uint8_t band) {
+    s_fm_band = (band == FM_BAND_EXT) ? FM_BAND_EXT : FM_BAND_EU;
+    s_fm_band_pending = true;
+}
+
+uint8_t rf_scanner_get_fm_band() {
+    return s_fm_band;
 }
 
 void rf_scanner_seek(bool seekUp) {
@@ -171,6 +182,11 @@ void Task_RF_Scanner(void *param) {
             s_dsp_pending = false;
         }
 
+        if (s_fm_band_pending) {
+            s_tea5767.setBand(s_fm_band);
+            s_fm_band_pending = false;
+        }
+
         if (s_current_mode == OP_MODE_TUNER) {
             uint32_t tunerStartMs = millis();
             localSnapshot.seq = ++sequence;
@@ -204,7 +220,9 @@ void Task_RF_Scanner(void *param) {
             localSnapshot.timestampMs = bugStartMs;
             localSnapshot.opMode = OP_MODE_BUG_HUNTER;
 
-            // 1. Fast sweep across entire 76.0 - 108.0 MHz band
+            // 1. Fast sweep across active FM band
+            localSnapshot.fmBand = s_tea5767.getBand();
+            localSnapshot.fmBinCount = s_tea5767.getBinCount();
             localSnapshot.stationCount = 0;
             s_tea5767.sweep(localSnapshot.fmRssi, localSnapshot.stationList,
                             &localSnapshot.stationCount, MAX_DISCOVERED_STATIONS);
@@ -213,12 +231,13 @@ void Task_RF_Scanner(void *param) {
             // 2. Measure dynamic ambient RF noise floor
             uint8_t minLev = 15;
             uint32_t sumLev = 0;
-            for (int i = 0; i < GHOSTWAVE_FM_BINS; i++) {
+            const uint8_t bins = localSnapshot.fmBinCount;
+            for (int i = 0; i < bins; i++) {
                 uint8_t lev = localSnapshot.fmRssi[i];
                 if (lev < minLev) minLev = lev;
                 sumLev += lev;
             }
-            uint8_t avgLev = static_cast<uint8_t>(sumLev / GHOSTWAVE_FM_BINS);
+            uint8_t avgLev = (bins > 0) ? static_cast<uint8_t>(sumLev / bins) : 0;
             uint8_t noiseFloor = (minLev + avgLev) / 2;
             localSnapshot.bugNoiseFloor = noiseFloor;
 
@@ -263,7 +282,9 @@ void Task_RF_Scanner(void *param) {
         localSnapshot.timestampMs = sweepStartMs;
         localSnapshot.opMode = OP_MODE_SWEEP;
 
-        // 1. FM BROADCAST SWEEP (87.5 - 108.0 MHz on Wire1; skipped without STBY when paused on Wi-Fi/BLE tabs)
+        // 1. FM BROADCAST SWEEP (EU 87.5-108.0 MHz or EXT 76.0-108.0 MHz on Wire1; skipped without STBY when paused)
+        localSnapshot.fmBand = s_tea5767.getBand();
+        localSnapshot.fmBinCount = s_tea5767.getBinCount();
         localSnapshot.stationCount = 0;
         if (s_fm_enabled) {
             s_tea5767.sweep(localSnapshot.fmRssi, localSnapshot.stationList,
@@ -277,20 +298,39 @@ void Task_RF_Scanner(void *param) {
         // 2. WI-FI PROMISCUOUS CHANNEL HOPPING (Channels 1 - 13, or locked single channel)
         uint8_t lockCh = s_wifi_lock_channel;
         localSnapshot.wifiLockChannel = lockCh;
+        localSnapshot.droneCount = 0;
+        localSnapshot.protoCount = 0;
         WifiSniffer::sweepChannels(localSnapshot.wifiPkts, localSnapshot.wifiMaxRssi,
                                    localSnapshot.wifiNoiseFloor,
                                    localSnapshot.apList, localSnapshot.apCount,
                                    localSnapshot.clientList, localSnapshot.clientCount,
                                    localSnapshot.probeList, localSnapshot.probeCount,
                                    localSnapshot.wifiDeauthPkts, localSnapshot.wifiDeauthChannel,
-                                   WIFI_CHANNEL_DWELL_MS, lockCh);
+                                   WIFI_CHANNEL_DWELL_MS, lockCh,
+                                   localSnapshot.droneList, &localSnapshot.droneCount,
+                                   localSnapshot.protoList, &localSnapshot.protoCount);
 
         // Guard delay between Wi-Fi promiscuous and BLE active scan on the shared 2.4 GHz RF transceiver
         vTaskDelay(pdMS_TO_TICKS(25));
 
-        // 3. ACTIVE BLE SCAN WINDOW (NimBLE-Arduino)
+        // 3. ACTIVE BLE SCAN WINDOW (NimBLE-Arduino) + merge BLE OpenDroneID detections
+        DroneRecord bleDrones[MAX_DISCOVERED_DRONES];
+        uint8_t bleDroneCount = 0;
         BleScanner::scan(BLE_SCAN_WINDOW_MS, localSnapshot.bleDevices, localSnapshot.bleMaxRssi,
-                         localSnapshot.bleList, &localSnapshot.bleCount);
+                         localSnapshot.bleList, &localSnapshot.bleCount,
+                         bleDrones, &bleDroneCount);
+        for (uint8_t i = 0; i < bleDroneCount && localSnapshot.droneCount < MAX_DISCOVERED_DRONES; i++) {
+            bool dup = false;
+            for (uint8_t j = 0; j < localSnapshot.droneCount; j++) {
+                if (memcmp(localSnapshot.droneList[j].mac, bleDrones[i].mac, 6) == 0) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                localSnapshot.droneList[localSnapshot.droneCount++] = bleDrones[i];
+            }
+        }
 
         localSnapshot.sweepDurationMs = static_cast<uint16_t>(millis() - sweepStartMs);
 

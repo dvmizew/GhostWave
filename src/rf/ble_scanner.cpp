@@ -4,19 +4,28 @@
  */
 
 #include "rf/ble_scanner.h"
+#include "rf/odid_parser.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <freertos/FreeRTOS.h>
 #include <string.h>
+
+struct BleDroneEntry {
+    DroneRecord record;
+    uint32_t    lastSeenMs;
+};
 
 static portMUX_TYPE s_ble_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static volatile int8_t  s_ble_max_rssi_temp = -128;
 static BleDeviceRecord  s_discovered_ble_temp[MAX_DISCOVERED_BLE];
 static uint8_t          s_discovered_count_temp = 0;
+static BleDroneEntry    s_ble_drones[MAX_DISCOVERED_DRONES];
+static uint8_t          s_ble_drone_count = 0;
 
 static inline bool isPriorityBleService(uint16_t uuid) {
-    return uuid == 0xFD5A || // Samsung SmartTag / SmartThings Find
+    return uuid == 0xFFFA || // ASTM F3411 OpenDroneID
+           uuid == 0xFD5A || // Samsung SmartTag / SmartThings Find
            uuid == 0xFEED || // Tile Tracker
            uuid == 0xFE2C || // Google Fast Pair
            uuid == 0xFEAA || // Eddystone
@@ -27,7 +36,8 @@ static inline bool isPriorityBleService(uint16_t uuid) {
 }
 
 static void parseBleAdvSlice(const uint8_t *data, size_t len, BleDeviceRecord &rec,
-                             bool &hasCompleteName, bool &hasPrioritySvc) {
+                             bool &hasCompleteName, bool &hasPrioritySvc,
+                             const uint8_t *&odidData, size_t &odidLen) {
     size_t pos = 0;
 
     while (pos + 1 < len) {
@@ -73,6 +83,10 @@ static void parseBleAdvSlice(const uint8_t *data, size_t len, BleDeviceRecord &r
             }
         } else if (fieldType == 0x16 && valLen >= 2) { // Service Data - 16-bit UUID
             uint16_t uuid = static_cast<uint16_t>(val[0]) | (static_cast<uint16_t>(val[1]) << 8);
+            if (uuid == 0xFFFA && valLen >= 29 && val[2] == 0x0D) {
+                odidData = val + 4;
+                odidLen = static_cast<size_t>(valLen - 4);
+            }
             if (uuid != 0 && (!hasPrioritySvc || isPriorityBleService(uuid))) {
                 if (isPriorityBleService(uuid)) {
                     rec.serviceUuid = uuid;
@@ -91,13 +105,14 @@ static void parseBleAdvSlice(const uint8_t *data, size_t len, BleDeviceRecord &r
     }
 }
 
-static void parseBleAdvPayload(const uint8_t *data, size_t len, size_t advLen, BleDeviceRecord &rec) {
+static void parseBleAdvPayload(const uint8_t *data, size_t len, size_t advLen, BleDeviceRecord &rec,
+                               const uint8_t *&odidData, size_t &odidLen) {
     bool hasCompleteName = false;
     bool hasPrioritySvc = false;
     size_t firstLen = (advLen > 0 && advLen < len) ? advLen : len;
-    parseBleAdvSlice(data, firstLen, rec, hasCompleteName, hasPrioritySvc);
+    parseBleAdvSlice(data, firstLen, rec, hasCompleteName, hasPrioritySvc, odidData, odidLen);
     if (firstLen < len) {
-        parseBleAdvSlice(data + firstLen, len - firstLen, rec, hasCompleteName, hasPrioritySvc);
+        parseBleAdvSlice(data + firstLen, len - firstLen, rec, hasCompleteName, hasPrioritySvc, odidData, odidLen);
     }
 }
 
@@ -131,12 +146,49 @@ class GhostWaveBLECallbacks : public NimBLEScanCallbacks {
             parsed.flags |= BLE_FLAG_CONNECTABLE;
         }
 
+        const uint8_t *odidData = nullptr;
+        size_t odidLen = 0;
         const std::vector<uint8_t> &payload = advertisedDevice->getPayload();
         if (!payload.empty()) {
-            parseBleAdvPayload(payload.data(), payload.size(), advertisedDevice->getAdvLength(), parsed);
+            parseBleAdvPayload(payload.data(), payload.size(), advertisedDevice->getAdvLength(), parsed, odidData, odidLen);
         }
 
+        const uint32_t nowMs = millis();
+
         portENTER_CRITICAL(&s_ble_mux);
+        if (odidData != nullptr && odidLen >= 25) {
+            int8_t dIdx = -1;
+            for (uint8_t i = 0; i < s_ble_drone_count; i++) {
+                if (memcmp(s_ble_drones[i].record.mac, parsed.addr, 6) == 0) {
+                    dIdx = static_cast<int8_t>(i);
+                    break;
+                }
+            }
+            if (dIdx < 0) {
+                DroneRecord tmp;
+                odidInitRecord(tmp, parsed.addr, DRONE_TR_BLE, 0, parsed.rssi);
+                if (odidParsePayload(odidData, odidLen, tmp)) {
+                    if (s_ble_drone_count < MAX_DISCOVERED_DRONES) {
+                        dIdx = static_cast<int8_t>(s_ble_drone_count++);
+                    } else {
+                        dIdx = 0;
+                        uint32_t oldest = s_ble_drones[0].lastSeenMs;
+                        for (uint8_t i = 1; i < MAX_DISCOVERED_DRONES; i++) {
+                            if (s_ble_drones[i].lastSeenMs < oldest) {
+                                oldest = s_ble_drones[i].lastSeenMs;
+                                dIdx = static_cast<int8_t>(i);
+                            }
+                        }
+                    }
+                    s_ble_drones[dIdx].record = tmp;
+                    s_ble_drones[dIdx].lastSeenMs = nowMs;
+                }
+            } else if (odidParsePayload(odidData, odidLen, s_ble_drones[dIdx].record)) {
+                s_ble_drones[dIdx].record.rssi = parsed.rssi;
+                s_ble_drones[dIdx].lastSeenMs = nowMs;
+            }
+        }
+
         if (parsed.rssi > s_ble_max_rssi_temp) {
             s_ble_max_rssi_temp = parsed.rssi;
         }
@@ -200,7 +252,8 @@ void BleScanner::init() {
 }
 
 void BleScanner::scan(uint32_t windowMs, uint16_t &outDevices, int8_t &outMaxRssi,
-                      BleDeviceRecord *outBleList, uint8_t *outBleCount) {
+                      BleDeviceRecord *outBleList, uint8_t *outBleCount,
+                      DroneRecord *outDroneList, uint8_t *outDroneCount) {
     portENTER_CRITICAL(&s_ble_mux);
     s_ble_max_rssi_temp = -128;
     s_discovered_count_temp = 0;
@@ -218,6 +271,8 @@ void BleScanner::scan(uint32_t windowMs, uint16_t &outDevices, int8_t &outMaxRss
         }
     }
 
+    const uint32_t nowMs = millis();
+
     portENTER_CRITICAL(&s_ble_mux);
     outDevices = s_discovered_count_temp;
     outMaxRssi = s_ble_max_rssi_temp;
@@ -226,6 +281,24 @@ void BleScanner::scan(uint32_t windowMs, uint16_t &outDevices, int8_t &outMaxRss
     }
     if (outBleList != nullptr && s_discovered_count_temp > 0) {
         memcpy(outBleList, s_discovered_ble_temp, sizeof(BleDeviceRecord) * s_discovered_count_temp);
+    }
+
+    // Prune stale BLE OpenDroneID entries (> 15s) and export
+    uint8_t dWrite = 0;
+    for (uint8_t i = 0; i < s_ble_drone_count; i++) {
+        if ((nowMs - s_ble_drones[i].lastSeenMs) < 15000U) {
+            if (dWrite != i) s_ble_drones[dWrite] = s_ble_drones[i];
+            dWrite++;
+        }
+    }
+    s_ble_drone_count = dWrite;
+    if (outDroneCount != nullptr) {
+        *outDroneCount = s_ble_drone_count;
+    }
+    if (outDroneList != nullptr && s_ble_drone_count > 0) {
+        for (uint8_t i = 0; i < s_ble_drone_count; i++) {
+            outDroneList[i] = s_ble_drones[i].record;
+        }
     }
     portEXIT_CRITICAL(&s_ble_mux);
 }

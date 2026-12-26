@@ -22,6 +22,8 @@ void         rf_scanner_set_mute(bool mute);
 void         rf_scanner_set_mono(bool mono);
 void         rf_scanner_set_dsp(bool softMute, bool hcc, bool snc);
 void         rf_scanner_set_fm_enabled(bool enabled);
+void         rf_scanner_set_fm_band(uint8_t band);
+uint8_t      rf_scanner_get_fm_band();
 void         rf_scanner_seek(bool seekUp);
 void         rf_scanner_set_bug_sensitivity(uint8_t minLevel);
 void         rf_scanner_set_wifi_lock(uint8_t channel);

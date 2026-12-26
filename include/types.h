@@ -128,12 +128,57 @@ struct BleDeviceRecord {
     uint16_t appearance;        // AD 0x19 GAP Appearance (0 if none)
 };
 
+enum FmBandMode : uint8_t {
+    FM_BAND_EU  = 0,  // 87.5 - 108.0 MHz (103 bins)
+    FM_BAND_EXT = 1   // 76.0 - 108.0 MHz (161 bins)
+};
+
+enum DroneTransport : uint8_t {
+    DRONE_TR_WIFI_BCN = 0,
+    DRONE_TR_WIFI_NAN = 1,
+    DRONE_TR_BLE      = 2
+};
+
+// Ordered 4B -> 2B -> 1B for compact 52-byte layout (zero padding)
+struct DroneRecord {
+    int32_t  lat;               // 1e-7 deg (0 if unavailable)
+    int32_t  lon;               // 1e-7 deg (0 if unavailable)
+    int32_t  opLat;             // Operator lat 1e-7 deg (0 if unavailable)
+    int32_t  opLon;             // Operator lon 1e-7 deg (0 if unavailable)
+    int16_t  altM;              // Altitude in meters (-1000 if unavailable)
+    uint16_t speedCmS;          // Horizontal speed in cm/s (0xFFFF if unavailable)
+    uint8_t  mac[6];
+    char     uasId[21];         // 20-char ASTM F3411 UAS ID + NUL
+    uint8_t  uaType;            // ASTM F3411 UA Type (0..15)
+    uint8_t  transport;         // DroneTransport
+    uint8_t  channel;           // Wi-Fi channel (0 for BLE)
+    uint8_t  status;            // ASTM F3411 operational status (0..4)
+    int8_t   rssi;
+};
+
+enum WifiProtoType : uint8_t {
+    PROTO_ESPNOW = 0,           // Espressif ESP-NOW (18:FE:34:04)
+    PROTO_AWDL   = 1,           // Apple AWDL / AirDrop (00:17:F2:08)
+    PROTO_P2P    = 2,           // Wi-Fi Direct P2P (50:6F:9A:09)
+    PROTO_WFD    = 3            // Wi-Fi Display / Miracast (50:6F:9A:0A)
+};
+
+struct WifiProtoRecord {
+    uint16_t pkts;
+    uint8_t  mac[6];
+    uint8_t  proto;             // WifiProtoType
+    uint8_t  channel;
+    int8_t   rssi;
+};
+
 struct SpectrumSnapshot {
     uint32_t timestampMs;
     uint16_t sweepDurationMs;
     uint16_t seq;
     uint8_t  teaError;                                      // 0 = OK, 2 = I2C NACK (no device), 5 = Read err
-    uint8_t  fmRssi[GHOSTWAVE_FM_BINS];                     // 128 bins, ADC signal level 0 to 15
+    uint8_t  fmBand;                                        // FmBandMode (0=EU, 1=EXT)
+    uint8_t  fmBinCount;                                    // 103 (EU) or 161 (EXT)
+    uint8_t  fmRssi[GHOSTWAVE_FM_MAX_BINS];                 // Up to 161 bins, ADC signal level 0 to 15
     uint16_t wifiPkts[GHOSTWAVE_WIFI_CHANNELS];             // Management & data packets per channel
     int8_t   wifiMaxRssi[GHOSTWAVE_WIFI_CHANNELS];          // Peak RSSI in dBm (-128 if no traffic)
     int8_t   wifiNoiseFloor[GHOSTWAVE_WIFI_CHANNELS];       // Hardware RF noise floor in dBm per channel
@@ -152,6 +197,10 @@ struct SpectrumSnapshot {
     BleDeviceRecord bleList[MAX_DISCOVERED_BLE];            // Discovered BLE devices (Name, MAC, RSSI)
     uint8_t  stationCount;                                  // Number of active FM carriers detected
     FmStationRecord stationList[MAX_DISCOVERED_STATIONS];   // Discovered FM stations (Freq, Level, Stereo)
+    uint8_t  droneCount;                                    // OpenDroneID / ASTM F3411 drones (Wi-Fi + BLE)
+    DroneRecord droneList[MAX_DISCOVERED_DRONES];
+    uint8_t  protoCount;                                    // 802.11 P2P / Vendor protocols (ESP-NOW, AWDL, P2P, WFD)
+    WifiProtoRecord protoList[MAX_DISCOVERED_PROTOS];
 
     // Interactive Tuner Status (Active in OP_MODE_TUNER)
     uint8_t  opMode;                                        // OP_MODE_SWEEP, OP_MODE_TUNER, or OP_MODE_BUG_HUNTER

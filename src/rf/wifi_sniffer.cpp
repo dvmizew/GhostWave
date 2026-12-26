@@ -4,6 +4,7 @@
  */
 
 #include "rf/wifi_sniffer.h"
+#include "rf/odid_parser.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <freertos/FreeRTOS.h>
@@ -43,6 +44,16 @@ struct WifiProbeEntry {
     uint32_t        lastSeenMs;
 };
 
+struct WifiDroneEntry {
+    DroneRecord record;
+    uint32_t    lastSeenMs;
+};
+
+struct WifiProtoEntry {
+    WifiProtoRecord record;
+    uint32_t        lastSeenMs;
+};
+
 static WifiApEntry     s_ap_records[MAX_DISCOVERED_APS];
 static uint8_t         s_ap_count = 0;
 
@@ -51,6 +62,87 @@ static uint8_t         s_client_count = 0;
 
 static WifiProbeEntry  s_probe_records[MAX_DISCOVERED_PROBES];
 static uint8_t         s_probe_count = 0;
+
+static WifiDroneEntry  s_wifi_drones[MAX_DISCOVERED_DRONES];
+static uint8_t         s_wifi_drone_count = 0;
+
+static WifiProtoEntry  s_wifi_protos[MAX_DISCOVERED_PROTOS];
+static uint8_t         s_wifi_proto_count = 0;
+
+static void upsertWifiProto(const uint8_t mac[6], uint8_t proto, uint8_t ch, int8_t rssi, uint32_t nowMs) {
+    portENTER_CRITICAL(&s_wifi_mux);
+    uint8_t idx = MAX_DISCOVERED_PROTOS;
+    for (uint8_t i = 0; i < s_wifi_proto_count; i++) {
+        if (s_wifi_protos[i].record.proto == proto &&
+            memcmp(s_wifi_protos[i].record.mac, mac, 6) == 0) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == MAX_DISCOVERED_PROTOS) {
+        if (s_wifi_proto_count < MAX_DISCOVERED_PROTOS) {
+            idx = s_wifi_proto_count++;
+        } else {
+            idx = 0;
+            uint32_t oldest = s_wifi_protos[0].lastSeenMs;
+            for (uint8_t i = 1; i < MAX_DISCOVERED_PROTOS; i++) {
+                if (s_wifi_protos[i].lastSeenMs < oldest) {
+                    oldest = s_wifi_protos[i].lastSeenMs;
+                    idx = i;
+                }
+            }
+        }
+        memcpy(s_wifi_protos[idx].record.mac, mac, 6);
+        s_wifi_protos[idx].record.proto = proto;
+        s_wifi_protos[idx].record.pkts = 0;
+    }
+    if (s_wifi_protos[idx].record.pkts < 65535U) s_wifi_protos[idx].record.pkts++;
+    s_wifi_protos[idx].record.channel = ch;
+    s_wifi_protos[idx].record.rssi = rssi;
+    s_wifi_protos[idx].lastSeenMs = nowMs;
+    portEXIT_CRITICAL(&s_wifi_mux);
+}
+
+static void upsertWifiDrone(const uint8_t mac[6], uint8_t transport, uint8_t ch, int8_t rssi,
+                            const uint8_t *odidPayload, size_t odidLen, uint32_t nowMs) {
+    if (odidPayload == nullptr || odidLen < 25) return;
+    portENTER_CRITICAL(&s_wifi_mux);
+    int8_t idx = -1;
+    for (uint8_t i = 0; i < s_wifi_drone_count; i++) {
+        if (memcmp(s_wifi_drones[i].record.mac, mac, 6) == 0) {
+            idx = static_cast<int8_t>(i);
+            break;
+        }
+    }
+    if (idx < 0) {
+        DroneRecord tmp;
+        odidInitRecord(tmp, mac, transport, ch, rssi);
+        if (!odidParsePayload(odidPayload, odidLen, tmp)) {
+            portEXIT_CRITICAL(&s_wifi_mux);
+            return;
+        }
+        if (s_wifi_drone_count < MAX_DISCOVERED_DRONES) {
+            idx = static_cast<int8_t>(s_wifi_drone_count++);
+        } else {
+            idx = 0;
+            uint32_t oldest = s_wifi_drones[0].lastSeenMs;
+            for (uint8_t i = 1; i < MAX_DISCOVERED_DRONES; i++) {
+                if (s_wifi_drones[i].lastSeenMs < oldest) {
+                    oldest = s_wifi_drones[i].lastSeenMs;
+                    idx = static_cast<int8_t>(i);
+                }
+            }
+        }
+        s_wifi_drones[idx].record = tmp;
+        s_wifi_drones[idx].lastSeenMs = nowMs;
+    } else if (odidParsePayload(odidPayload, odidLen, s_wifi_drones[idx].record)) {
+        s_wifi_drones[idx].record.transport = transport;
+        s_wifi_drones[idx].record.channel = ch;
+        s_wifi_drones[idx].record.rssi = rssi;
+        s_wifi_drones[idx].lastSeenMs = nowMs;
+    }
+    portEXIT_CRITICAL(&s_wifi_mux);
+}
 
 static inline uint32_t getNowMs() {
     return static_cast<uint32_t>(esp_timer_get_time() / 1000);
@@ -420,20 +512,28 @@ void WifiSniffer::promiscuousCallback(void *buf, wifi_promiscuous_pkt_type_t typ
                     portEXIT_CRITICAL(&s_wifi_mux);
                 }
             }
-            // 1b-2. Directed Probe Requests (Subtype 4) -> separate table, never mixed with clients
+            // 1b-2. Directed Probe Requests (Subtype 4) + P2P / WFD Vendor IEs
             else if (subtype == 4 && isValidUnicastMac(hdr->addr2)) {
                 char probeSsid[33] = {0};
+                uint8_t protoMask = 0;
                 uint16_t pos = 24;
                 while (pos + 1 < len) {
                     uint8_t id = payload[pos];
                     uint8_t elen = payload[pos + 1];
                     if (pos + 2 + elen > len) break;
-                    if (id == 0 && elen > 0) {
+                    if (id == 0 && elen > 0 && probeSsid[0] == '\0') {
                         parseSsidIe(&payload[pos + 2], elen, probeSsid);
-                        break;
+                    } else if (id == 221 && elen >= 4 &&
+                               payload[pos + 2] == 0x50 &&
+                               payload[pos + 3] == 0x6F &&
+                               payload[pos + 4] == 0x9A) {
+                        if (payload[pos + 5] == 0x09) protoMask |= (1U << PROTO_P2P);
+                        else if (payload[pos + 5] == 0x0A) protoMask |= (1U << PROTO_WFD);
                     }
                     pos += 2 + elen;
                 }
+                if (protoMask & (1U << PROTO_P2P)) upsertWifiProto(hdr->addr2, PROTO_P2P, ch, rssi, nowMs);
+                if (protoMask & (1U << PROTO_WFD)) upsertWifiProto(hdr->addr2, PROTO_WFD, ch, rssi, nowMs);
                 if (probeSsid[0] != '\0') {
                     portENTER_CRITICAL(&s_wifi_mux);
                     if (!isKnownAp(hdr->addr2)) {
@@ -467,6 +567,53 @@ void WifiSniffer::promiscuousCallback(void *buf, wifi_promiscuous_pkt_type_t typ
                         s_probe_records[idx].lastSeenMs = nowMs;
                     }
                     portEXIT_CRITICAL(&s_wifi_mux);
+                }
+            }
+            // 1b-3. Management Action Frames (Subtype 13): ESP-NOW, Apple AWDL, Wi-Fi Direct P2P, OpenDroneID NAN
+            else if (subtype == 13 && len >= 29 && isValidUnicastMac(hdr->addr2)) {
+                const uint8_t cat = payload[24];
+                if (cat == 0x7F) { // Vendor-Specific Action
+                    if (payload[25] == 0x18 && payload[26] == 0xFE && payload[27] == 0x34 &&
+                        len >= 38 && payload[32] == 0xDD &&
+                        payload[34] == 0x18 && payload[35] == 0xFE && payload[36] == 0x34 &&
+                        payload[37] == 0x04) {
+                        upsertWifiProto(hdr->addr2, PROTO_ESPNOW, ch, rssi, nowMs);
+                    } else if (payload[25] == 0x00 && payload[26] == 0x17 && payload[27] == 0xF2 &&
+                               payload[28] == 0x08) {
+                        upsertWifiProto(hdr->addr2, PROTO_AWDL, ch, rssi, nowMs);
+                    } else if (payload[25] == 0x50 && payload[26] == 0x6F && payload[27] == 0x9A &&
+                               payload[28] == 0x09) {
+                        upsertWifiProto(hdr->addr2, PROTO_P2P, ch, rssi, nowMs);
+                    }
+                } else if (cat == 0x04 && len >= 30 && payload[25] == 0x09 &&
+                           payload[26] == 0x50 && payload[27] == 0x6F && payload[28] == 0x9A) { // WFA Public Action
+                    if (payload[29] == 0x09) {
+                        upsertWifiProto(hdr->addr2, PROTO_P2P, ch, rssi, nowMs);
+                    } else if (payload[29] == 0x13) { // Wi-Fi NAN Service Discovery (OpenDroneID)
+                        static const uint8_t kOdidSvcId[6] = {0x88, 0x69, 0x19, 0x9D, 0x92, 0x09};
+                        uint16_t aPos = 30;
+                        while (aPos + 3 <= len) {
+                            uint8_t attrId = payload[aPos];
+                            uint16_t attrLen = static_cast<uint16_t>(payload[aPos + 1]) |
+                                               (static_cast<uint16_t>(payload[aPos + 2]) << 8);
+                            aPos += 3;
+                            if (static_cast<uint32_t>(aPos) + attrLen > len) break;
+                            if (attrId == 0x03 && attrLen >= 36 &&
+                                memcmp(&payload[aPos], kOdidSvcId, 6) == 0) {
+                                uint8_t sc = payload[aPos + 8];
+                                if ((sc & 0x10) != 0 && (sc & 0x0C) == 0) {
+                                    uint8_t siLen = payload[aPos + 9];
+                                    if (siLen >= 26 && (10U + siLen) <= attrLen) {
+                                        // NAN Service Info starts with 1-byte counter (NO 0x0D byte)
+                                        upsertWifiDrone(hdr->addr2, DRONE_TR_WIFI_NAN, ch, rssi,
+                                                        &payload[aPos + 11], static_cast<size_t>(siLen - 1U), nowMs);
+                                        break;
+                                    }
+                                }
+                            }
+                            aPos = static_cast<uint16_t>(aPos + attrLen);
+                        }
+                    }
                 }
             }
             // 1c. Beacon (Subtype 8) & Probe Response (Subtype 5)
@@ -708,24 +855,37 @@ void WifiSniffer::promiscuousCallback(void *buf, wifi_promiscuous_pkt_type_t typ
                                 }
                             } else if (payload[pos + 2] == 0x50 &&
                                        payload[pos + 3] == 0x6F &&
-                                       payload[pos + 4] == 0x9A &&
-                                       payload[pos + 5] == 0x1B) { // Wi-Fi Alliance Multi-AP (EasyMesh)
-                                mesh |= WIFI_AP_MESH_EASYMESH;
-                                uint16_t subPos = pos + 6;
-                                uint16_t elemEnd = pos + 2 + elen;
-                                while (subPos + 2 <= elemEnd) {
-                                    uint8_t subId = payload[subPos];
-                                    uint8_t subLen = payload[subPos + 1];
-                                    subPos += 2;
-                                    if (subPos + subLen > elemEnd) break;
-                                    if (subId == 0x06 && subLen >= 1) { // Multi-AP Extension subelement
-                                        uint8_t ext = payload[subPos];
-                                        if (ext & 0x20) mesh |= WIFI_AP_MESH_FRONTHAUL;
-                                        if (ext & 0x40) mesh |= WIFI_AP_MESH_BACKHAUL;
-                                        if (ext & 0x80) mesh |= WIFI_AP_MESH_BSTA;
+                                       payload[pos + 4] == 0x9A) { // Wi-Fi Alliance OUI
+                                uint8_t wfaType = payload[pos + 5];
+                                if (wfaType == 0x1B) { // Multi-AP (EasyMesh)
+                                    mesh |= WIFI_AP_MESH_EASYMESH;
+                                    uint16_t subPos = pos + 6;
+                                    uint16_t elemEnd = pos + 2 + elen;
+                                    while (subPos + 2 <= elemEnd) {
+                                        uint8_t subId = payload[subPos];
+                                        uint8_t subLen = payload[subPos + 1];
+                                        subPos += 2;
+                                        if (subPos + subLen > elemEnd) break;
+                                        if (subId == 0x06 && subLen >= 1) { // Multi-AP Extension subelement
+                                            uint8_t ext = payload[subPos];
+                                            if (ext & 0x20) mesh |= WIFI_AP_MESH_FRONTHAUL;
+                                            if (ext & 0x40) mesh |= WIFI_AP_MESH_BACKHAUL;
+                                            if (ext & 0x80) mesh |= WIFI_AP_MESH_BSTA;
+                                        }
+                                        subPos += subLen;
                                     }
-                                    subPos += subLen;
+                                } else if (wfaType == 0x09 && isValidUnicastMac(hdr->addr2)) {
+                                    upsertWifiProto(hdr->addr2, PROTO_P2P, ch, rssi, nowMs);
+                                } else if (wfaType == 0x0A && isValidUnicastMac(hdr->addr2)) {
+                                    upsertWifiProto(hdr->addr2, PROTO_WFD, ch, rssi, nowMs);
                                 }
+                            } else if (payload[pos + 2] == 0xFA &&
+                                       payload[pos + 3] == 0x0B &&
+                                       payload[pos + 4] == 0xBC &&
+                                       payload[pos + 5] == 0x0D &&
+                                       elen >= 30 && isValidUnicastMac(hdr->addr2)) { // ASTM F3411 OpenDroneID Beacon
+                                upsertWifiDrone(hdr->addr2, DRONE_TR_WIFI_BCN, ch, rssi,
+                                                &payload[pos + 7], static_cast<size_t>(elen - 5U), nowMs);
                             }
                         }
                         pos += 2 + elen;
@@ -947,7 +1107,9 @@ void WifiSniffer::sweepChannels(uint16_t *outPkts, int8_t *outMaxRssi, int8_t *o
                                 WifiClientRecord *outClients, uint8_t &outClientCount,
                                 WifiProbeRecord *outProbes, uint8_t &outProbeCount,
                                 uint16_t &outDeauthCount, uint8_t &outDeauthChannel,
-                                uint32_t dwellMs, uint8_t lockChannel) {
+                                uint32_t dwellMs, uint8_t lockChannel,
+                                DroneRecord *outDrones, uint8_t *outDroneCount,
+                                WifiProtoRecord *outProtos, uint8_t *outProtoCount) {
     portENTER_CRITICAL(&s_wifi_mux);
     for (uint8_t i = 0; i < GHOSTWAVE_WIFI_CHANNELS; i++) {
         s_wifi_deauth_temp[i] = 0;
@@ -1056,6 +1218,34 @@ void WifiSniffer::sweepChannels(uint16_t *outPkts, int8_t *outMaxRssi, int8_t *o
         for (uint8_t i = 0; i < s_probe_count; i++) {
             outProbes[i] = s_probe_records[i].record;
         }
+    }
+
+    // Prune stale Wi-Fi OpenDroneID drones (> 30s) and export
+    uint8_t dWrite = 0;
+    for (uint8_t i = 0; i < s_wifi_drone_count; i++) {
+        if ((nowMs - s_wifi_drones[i].lastSeenMs) < 30000U) {
+            if (dWrite != i) s_wifi_drones[dWrite] = s_wifi_drones[i];
+            dWrite++;
+        }
+    }
+    s_wifi_drone_count = dWrite;
+    if (outDroneCount != nullptr) *outDroneCount = s_wifi_drone_count;
+    if (outDrones != nullptr) {
+        for (uint8_t i = 0; i < s_wifi_drone_count; i++) outDrones[i] = s_wifi_drones[i].record;
+    }
+
+    // Prune stale 802.11 P2P / Vendor protocol entries (> 60s) and export
+    uint8_t prWrite = 0;
+    for (uint8_t i = 0; i < s_wifi_proto_count; i++) {
+        if ((nowMs - s_wifi_protos[i].lastSeenMs) < 60000U) {
+            if (prWrite != i) s_wifi_protos[prWrite] = s_wifi_protos[i];
+            prWrite++;
+        }
+    }
+    s_wifi_proto_count = prWrite;
+    if (outProtoCount != nullptr) *outProtoCount = s_wifi_proto_count;
+    if (outProtos != nullptr) {
+        for (uint8_t i = 0; i < s_wifi_proto_count; i++) outProtos[i] = s_wifi_protos[i].record;
     }
 
     uint16_t totalDeauth = 0;

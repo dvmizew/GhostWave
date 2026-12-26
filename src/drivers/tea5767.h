@@ -44,6 +44,11 @@ public:
     void      setMute(bool mute);
     void      setMono(bool mono);
     void      setDsp(bool softMute, bool hcc, bool snc);
+    void      setBand(uint8_t band);
+    uint8_t   getBand() const { return m_fmBand; }
+    uint8_t   getBinCount() const { return (m_fmBand == FM_BAND_EXT) ? GHOSTWAVE_FM_EXT_BINS : GHOSTWAVE_FM_BINS; }
+    float     getFreqStart() const { return (m_fmBand == FM_BAND_EXT) ? GHOSTWAVE_FM_EXT_START : GHOSTWAVE_FM_FREQ_START; }
+    float     getFreqSpan() const { return (m_fmBand == FM_BAND_EXT) ? GHOSTWAVE_FM_EXT_SPAN : GHOSTWAVE_FM_FREQ_SPAN; }
     bool      seek(bool seekUp, float &outFoundFreq);
 
     FmReading readReading(float freqMHz, bool highSide = true, uint32_t settleUs = TEA5767_SETTLE_DELAY_US);
@@ -79,10 +84,11 @@ private:
     bool     m_softMute;
     bool     m_hcc;
     bool     m_snc;
+    uint8_t  m_fmBand;
     uint8_t  m_sweepCursor;
-    uint8_t  m_bandRssi[GHOSTWAVE_FM_BINS];
-    uint8_t  m_bandIf[GHOSTWAVE_FM_BINS];
-    uint8_t  m_bandStereo[(GHOSTWAVE_FM_BINS + 7) / 8];
+    uint8_t  m_bandRssi[GHOSTWAVE_FM_MAX_BINS];
+    uint8_t  m_bandIf[GHOSTWAVE_FM_MAX_BINS];
+    uint8_t  m_bandStereo[(GHOSTWAVE_FM_MAX_BINS + 7) / 8];
 };
 
 #endif // GHOSTWAVE_DRIVERS_TEA5767_H

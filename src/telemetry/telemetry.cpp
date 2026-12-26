@@ -97,18 +97,24 @@ size_t Telemetry::formatJson(const SpectrumSnapshot &snapshot, char *outBuffer, 
         return (offset > 0 && static_cast<size_t>(offset) < maxLen) ? static_cast<size_t>(offset) : 0;
     }
 
+    const uint8_t fmBins = (snapshot.fmBinCount > 0 && snapshot.fmBinCount <= GHOSTWAVE_FM_MAX_BINS)
+        ? snapshot.fmBinCount
+        : GHOSTWAVE_FM_BINS;
+
     int offset = snprintf(outBuffer, maxLen,
-        "{\"node\":\"ghostwave\",\"mode\":\"sweep\",\"seq\":%u,\"uptime_ms\":%lu,\"sweep_ms\":%u,\"tea_err\":%u,\"ble_devs\":%u,\"ble_rssi\":%d,\"deauth_pkts\":%u,\"deauth_ch\":%u,\"lock_ch\":%u,\"fm\":[",
+        "{\"node\":\"ghostwave\",\"mode\":\"sweep\",\"seq\":%u,\"uptime_ms\":%lu,\"sweep_ms\":%u,\"tea_err\":%u,\"fm_band\":\"%s\",\"ble_devs\":%u,\"ble_rssi\":%d,\"deauth_pkts\":%u,\"deauth_ch\":%u,\"lock_ch\":%u,\"fm\":[",
         snapshot.seq, static_cast<unsigned long>(snapshot.timestampMs),
-        snapshot.sweepDurationMs, snapshot.teaError, snapshot.bleDevices, snapshot.bleMaxRssi,
+        snapshot.sweepDurationMs, snapshot.teaError,
+        (snapshot.fmBand == FM_BAND_EXT) ? "ext" : "eu",
+        snapshot.bleDevices, snapshot.bleMaxRssi,
         snapshot.wifiDeauthPkts, snapshot.wifiDeauthChannel, snapshot.wifiLockChannel);
 
     if (offset < 0 || static_cast<size_t>(offset) >= maxLen) {
         return 0;
     }
 
-    // 1. FM Spectrum RSSI Bins (128 values)
-    for (int i = 0; i < GHOSTWAVE_FM_BINS && offset < static_cast<int>(maxLen) - 200; i++) {
+    // 1. FM Spectrum RSSI Bins (103 EU or 161 EXT values)
+    for (int i = 0; i < fmBins && offset < static_cast<int>(maxLen) - 200; i++) {
         int written = snprintf(outBuffer + offset, maxLen - static_cast<size_t>(offset),
                                (i == 0) ? "%u" : ",%u", snapshot.fmRssi[i]);
         if (written < 0 || static_cast<size_t>(offset + written) >= maxLen) {
@@ -300,6 +306,58 @@ size_t Telemetry::formatJson(const SpectrumSnapshot &snapshot, char *outBuffer, 
             st.stereo ? "true" : "false",
             st.ifCount,
             st.validIf ? "true" : "false");
+        if (written < 0 || static_cast<size_t>(offset + written) + 4 >= maxLen) {
+            break;
+        }
+        offset += written;
+    }
+
+    // 8. OpenDroneID / ASTM F3411 Drones (Wi-Fi Beacon + NAN + BLE)
+    if (static_cast<size_t>(offset) + 32 < maxLen) {
+        int written = snprintf(outBuffer + offset, maxLen - static_cast<size_t>(offset), "],\"drones\":[");
+        if (written > 0 && static_cast<size_t>(offset + written) + 4 < maxLen) {
+            offset += written;
+        }
+    }
+
+    for (uint8_t i = 0; i < snapshot.droneCount && i < MAX_DISCOVERED_DRONES && static_cast<size_t>(offset) + 210 < maxLen; i++) {
+        const DroneRecord &dr = snapshot.droneList[i];
+        char cleanId[21];
+        sanitizeJsonStr(dr.uasId, cleanId, sizeof(cleanId));
+        const char *trStr = (dr.transport == DRONE_TR_WIFI_NAN) ? "WiFi-NAN" : ((dr.transport == DRONE_TR_BLE) ? "BLE" : "WiFi-Bcn");
+        int written = snprintf(outBuffer + offset, maxLen - static_cast<size_t>(offset),
+            "%s{\"mac\":\"%02x:%02x:%02x:%02x:%02x:%02x\",\"id\":\"%s\",\"ua\":%u,\"tr\":\"%s\",\"rssi\":%d,\"ch\":%u,\"lat\":%ld,\"lon\":%ld,\"alt\":%d,\"spd\":%u,\"olat\":%ld,\"olon\":%ld,\"st\":%u}",
+            (i == 0) ? "" : ",",
+            dr.mac[0], dr.mac[1], dr.mac[2], dr.mac[3], dr.mac[4], dr.mac[5],
+            cleanId, dr.uaType, trStr, dr.rssi, dr.channel,
+            static_cast<long>(dr.lat), static_cast<long>(dr.lon),
+            static_cast<int>(dr.altM), static_cast<unsigned>(dr.speedCmS),
+            static_cast<long>(dr.opLat), static_cast<long>(dr.opLon),
+            static_cast<unsigned>(dr.status));
+        if (written < 0 || static_cast<size_t>(offset + written) + 4 >= maxLen) {
+            break;
+        }
+        offset += written;
+    }
+
+    // 9. 802.11 P2P & Vendor Protocols (ESP-NOW, Apple AWDL, Wi-Fi Direct, Miracast WFD)
+    if (static_cast<size_t>(offset) + 32 < maxLen) {
+        int written = snprintf(outBuffer + offset, maxLen - static_cast<size_t>(offset), "],\"protos\":[");
+        if (written > 0 && static_cast<size_t>(offset + written) + 4 < maxLen) {
+            offset += written;
+        }
+    }
+
+    for (uint8_t i = 0; i < snapshot.protoCount && i < MAX_DISCOVERED_PROTOS && static_cast<size_t>(offset) + 90 < maxLen; i++) {
+        const WifiProtoRecord &pr = snapshot.protoList[i];
+        const char *pStr = (pr.proto == PROTO_ESPNOW) ? "ESP-NOW" :
+                           (pr.proto == PROTO_AWDL)   ? "AWDL" :
+                           (pr.proto == PROTO_WFD)    ? "WFD" : "P2P";
+        int written = snprintf(outBuffer + offset, maxLen - static_cast<size_t>(offset),
+            "%s{\"mac\":\"%02x:%02x:%02x:%02x:%02x:%02x\",\"p\":\"%s\",\"ch\":%u,\"rssi\":%d,\"pkts\":%u}",
+            (i == 0) ? "" : ",",
+            pr.mac[0], pr.mac[1], pr.mac[2], pr.mac[3], pr.mac[4], pr.mac[5],
+            pStr, pr.channel, pr.rssi, static_cast<unsigned>(pr.pkts));
         if (written < 0 || static_cast<size_t>(offset + written) + 4 >= maxLen) {
             break;
         }
